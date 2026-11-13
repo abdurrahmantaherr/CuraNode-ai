@@ -50,6 +50,7 @@ def test_the_refusal_reasons_are_the_ones_the_service_uses():
         "not_booked",
         "session_over",
         "doctor_unavailable",
+        "doctor_away",
         "room_occupied",
         "session_full",
         "has_booking_today",

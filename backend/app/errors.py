@@ -159,7 +159,7 @@ class BookingRefused(AppError):
 class QueueRefused(AppError):
     """A queue action the rules refuse (P6, spec 3.2): the appointment is not for
     today or cannot be checked in, the session has ended, the doctor is not
-    available, someone is already in the room, the session is full, the patient
+    available or is away that day, someone is already in the room, the session is full, the patient
     already has a booking today or is already queued, the patient is no longer
     waiting or not in the room, the search is too short, or a walk-in's time was
     just taken. `reason` picks the message (`errors.queue_<reason>`). A 409: the

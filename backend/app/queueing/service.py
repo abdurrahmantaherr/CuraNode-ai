@@ -28,6 +28,7 @@ from ..booking.schemas import ACTIVE_STATUSES, DEFAULT_MINUTES
 from ..db.models import Appointment, Clinic, Doctor, Patient, QueueEntry, UserRole
 from ..deps import Actor
 from ..errors import NotFound, QueueRefused
+from ..schedule import away
 from ..schedule import service as schedule_service
 from . import order
 from .display import mask_passport
@@ -400,6 +401,8 @@ async def check_in(
         raise QueueRefused("not_today")
     if not await booking_service.is_bookable(session, appointment.doctor_id, appointment.clinic_id):
         raise QueueRefused("doctor_unavailable")
+    if await away.booking_is_affected(session, appointment):
+        raise QueueRefused("doctor_away")  # before `_window_of`, which drops an away day's window
     window = await _window_of(session, appointment)
     if window is None or booking_service.now() >= slots.window_bounds(window)[1]:
         raise QueueRefused("session_over")

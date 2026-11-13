@@ -823,6 +823,7 @@
   "errors.queue_not_booked": "That appointment can't be checked in.",
   "errors.queue_session_over": "That session has ended.",
   "errors.queue_doctor_unavailable": "That doctor is not available.",
+  "errors.queue_doctor_away": "The doctor is away that day.",
   "errors.queue_room_occupied": "Someone is already in the room. Mark them seen first.",
   "errors.queue_session_full": "That session is full.",
   "errors.queue_has_booking_today": "This patient has an appointment with this doctor today. Check them in instead.",

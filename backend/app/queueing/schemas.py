@@ -19,6 +19,7 @@ REFUSAL_REASONS = (
     "not_booked",
     "session_over",
     "doctor_unavailable",
+    "doctor_away",
     "room_occupied",
     "session_full",
     "has_booking_today",
