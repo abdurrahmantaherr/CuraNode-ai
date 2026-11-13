@@ -1047,6 +1047,13 @@ def _admin_nav(loc: str, *, current: str) -> list[dict[str, Any]]:
             "current": current == "queue",
         }
     )
+    items.append(
+        {
+            "href": f"/{loc}/admin/schedules",
+            "label": translate("nav.schedules", loc),
+            "current": current == "schedules",
+        }
+    )
     return items
 
 

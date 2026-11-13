@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{#- S1: one doctor at one of the admin's hospitals. Weekly hours are read only
+    (only the doctor changes them). "Mark away" and each Remove are plain forms
+    (post, then redirect), so the page works without JavaScript; "Whole days" or
+    "Some hours" is a pair of radios and the server ignores the times for whole
+    days. The desk sees patient names and times only. Names and reasons are
+    autoescaped; never use |safe here.
+
+    Context (built in web/admin_schedule.py::_render_doctor):
+      view           DoctorAwayView (doctor_name, specialty, clinic_name)
+      page_path      this page's address, for the forms
+      today          ISO date, the earliest a range may start
+      weekly         [{day, window, per_patient}]
+      entries        [{day, date, kind, window, reason, ids}] coming away days
+      need_new_time  [{name, day, date, time}] booked, still ahead
+      at_clinic      [{name, day, date, time}] already checked in
+      form_state     the form that failed, or None: {form, values, errors, banner}
+      saved, page_error  banner texts or None -#}
+{% import "partials/form_field.html" as f %}
+{% block title %}{{ t('adminsched.title') }} · {{ t('app.name') }}{% endblock %}
+
+{%- macro failed_banner(key) -%}
+  {% if form_state and form_state.form == key and form_state.banner %}
+    <div class="banner banner--error" role="alert">
+      <span aria-hidden="true">!</span><span>{{ form_state.banner }}</span>
+    </div>
+  {% endif %}
+{%- endmacro -%}
+
+{%- macro affected(lines) -%}
+  <ul class="entry-list">
+    {% for line in lines %}
+      <li class="entry-row">
+        <div class="entry-row__main">
+          <div class="entry-row__title">{{ line.name }}</div>
+          <div class="mono"><span>{{ line.day }}</span> <span dir="ltr">{{ line.date }} {{ line.time }}</span></div>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{%- endmacro -%}
+
+{% block body %}
+<div class="shell">
+  {% include "partials/topbar.html" %}
+
+  <main class="content" id="main">
+    {% if page_error %}
+      <div class="banner banner--error" role="alert">
+        <span aria-hidden="true">!</span><span>{{ page_error }}</span>
+      </div>
+    {% endif %}
+    {% if saved %}
+      <div class="banner banner--ok" role="status"><span>{{ saved }}</span></div>
+    {% endif %}
+
+    {#- Who and where, and the weekly hours (read only) -#}
+    <section class="panel stack" id="weekly" aria-labelledby="doctor-h">
+      <div>
+        <a class="btn btn--ghost btn--sm" href="/{{ locale }}/admin/schedules">{{ t('adminsched.back') }}</a>
+      </div>
+      <div>
+        <h2 id="doctor-h" class="entry-row__title">{{ view.doctor_name }}</h2>
+        <p class="field-help">{% if view.specialty %}{{ view.specialty }} · {% endif %}{{ view.clinic_name }}</p>
+      </div>
+      <h3 class="panel__label">{{ t('adminsched.weekly.title') }}</h3>
+      <p class="field-help">{{ t('adminsched.weekly.read_only') }}</p>
+      {% if weekly %}
+        <ul class="entry-list">
+          {% for w in weekly %}
+            <li class="entry-row">
+              <div class="entry-row__main">
+                <div class="entry-row__title"><span>{{ w.day }}</span> <span dir="ltr">{{ w.window }}</span></div>
+                <div class="mono-note">{{ w.per_patient }}</div>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="empty-state">{{ t('adminsched.weekly.empty') }}</p>
+      {% endif %}
+    </section>
+
+    {#- Mark away -#}
+    {% set away_failed = form_state and form_state.form == 'away' %}
+    {% set av = form_state['values'] if away_failed else {} %}
+    {% set ae = form_state['errors'] if away_failed else {} %}
+    {% set hours = av.get('span') == 'hours' %}
+    <section class="panel stack" id="away" aria-labelledby="away-h">
+      <h2 id="away-h" class="panel__label">{{ t('adminsched.away.title') }}</h2>
+      <form class="stack" method="post" action="{{ page_path }}/away" novalidate>
+        {{ failed_banner('away') }}
+        <div class="grid-2">
+          {{ f.field('date_from', t('adminsched.away.from'), type='date', value=av.get('date_from', ''),
+                     errors=ae, required=True, min=today, dir='ltr', id_prefix='away-') }}
+          {{ f.field('date_to', t('adminsched.away.to'), type='date', value=av.get('date_to', ''),
+                     errors=ae, required=True, min=today, dir='ltr', id_prefix='away-') }}
+        </div>
+        <p class="field-help">{{ t('adminsched.away.range_help') }}</p>
+        <fieldset class="field">
+          <legend class="field-label">{{ t('adminsched.away.span') }}</legend>
+          <label class="checkline">
+            <input type="radio" name="span" value="days" {% if not hours %}checked{% endif %}>
+            <span>{{ t('adminsched.away.whole_days') }}</span>
+          </label>
+          <label class="checkline">
+            <input type="radio" name="span" value="hours" {% if hours %}checked{% endif %}>
+            <span>{{ t('adminsched.away.hours') }}</span>
+          </label>
+        </fieldset>
+        <div class="grid-2">
+          {{ f.field('start_time', t('adminsched.away.start'), type='time', value=av.get('start_time', ''),
+                     errors=ae, dir='ltr', id_prefix='away-') }}
+          {{ f.field('end_time', t('adminsched.away.end'), type='time', value=av.get('end_time', ''),
+                     errors=ae, dir='ltr', id_prefix='away-') }}
+        </div>
+        <p class="field-help">{{ t('adminsched.away.hours_help') }}</p>
+        <label class="checkline">
+          <input type="checkbox" name="emergency" value="on" {% if av.get('emergency') %}checked{% endif %}>
+          <span>{{ t('adminsched.away.emergency') }}</span>
+        </label>
+        {{ f.field('reason', t('adminsched.away.reason'), value=av.get('reason', ''), errors=ae,
+                   maxlength=200, help=t('adminsched.away.reason_help'), id_prefix='away-') }}
+        <div>
+          <button class="btn btn--primary btn--sm" type="submit"
+                  data-label="{{ t('adminsched.away.submit') }}">{{ t('adminsched.away.submit') }}</button>
+        </div>
+      </form>
+    </section>
+
+    {#- Coming up -#}
+    <section class="panel stack" id="coming" aria-labelledby="coming-h">
+      <h2 id="coming-h" class="panel__label">{{ t('adminsched.coming.title') }}</h2>
+      {{ failed_banner('remove') }}
+      {% if entries %}
+        <ul class="entry-list">
+          {% for e in entries %}
+            <li class="entry-row">
+              <div class="entry-row__main">
+                <div class="entry-row__title">
+                  <span>{{ e.day }}</span> <span class="mono" dir="ltr">{{ e.date }}</span> · {{ e.kind }}
+                </div>
+                <div class="mono" dir="ltr">{{ e.window }}</div>
+                {% if e.reason %}<div class="field-help">{{ e.reason }}</div>{% endif %}
+              </div>
+              <div class="entry-row__actions">
+                <form class="inline-form" method="post" action="{{ page_path }}/away/remove">
+                  {% for id in e.ids %}<input type="hidden" name="exception_id" value="{{ id }}">{% endfor %}
+                  <button class="btn btn--secondary btn--sm" type="submit"
+                          data-label="{{ t('adminsched.remove') }}">{{ t('adminsched.remove') }}</button>
+                </form>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="empty-state">{{ t('adminsched.coming.empty') }}</p>
+      {% endif %}
+    </section>
+
+    {#- Affected bookings: names and times only -#}
+    <section class="panel stack" id="affected" aria-labelledby="affected-h">
+      <h2 id="affected-h" class="panel__label">{{ t('adminsched.affected.title') }}</h2>
+      <div class="stack">
+        <h3 class="eyebrow">{{ t('adminsched.affected.need_new_time') }}</h3>
+        {% if need_new_time %}
+          <p class="banner banner--warn" role="note">{{ t('adminsched.affected.need_new_time_help') }}</p>
+          {{ affected(need_new_time) }}
+        {% else %}
+          <p class="empty-state">{{ t('adminsched.affected.need_new_time_empty') }}</p>
+        {% endif %}
+      </div>
+      <div class="stack">
+        <h3 class="eyebrow">{{ t('adminsched.affected.at_clinic') }}</h3>
+        {% if at_clinic %}
+          {{ affected(at_clinic) }}
+        {% else %}
+          <p class="empty-state">{{ t('adminsched.affected.at_clinic_empty') }}</p>
+        {% endif %}
+      </div>
+    </section>
+  </main>
+</div>
+{% endblock %}
