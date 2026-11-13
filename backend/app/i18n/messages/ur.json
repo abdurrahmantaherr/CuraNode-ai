@@ -393,6 +393,7 @@
   "errors.schedule_nothing_to_block": "اس وقت آپ کے کوئی اوقات نہیں ہیں جن کی چھٹی لی جا سکے۔",
   "errors.schedule_extra_needs_slot": "پہلے اس کلینک میں ہفتہ وار اوقات شامل کریں؛ اضافی اوقات انہی سے منسلک ہوتے ہیں۔",
   "errors.schedule_range_invalid": "آج سے 30 دن تک کی تاریخیں منتخب کریں۔",
+  "errors.away_span_too_long": "زیادہ سے زیادہ 31 دن کی مدت منتخب کریں۔",
   "errors.schedule_has_appointments": "ان اوقات میں آنے والی بکنگز ہیں، اس لیے ابھی انہیں تبدیل نہیں کیا جا سکتا۔",
   "errors.schedule_slot_minutes_invalid": "5 سے 60 منٹ کے درمیان، 5 کے وقفے سے منتخب کریں۔",
   "errors.schedule_too_short": "یہ اوقات فی مریض منٹ سے کم ہیں۔",

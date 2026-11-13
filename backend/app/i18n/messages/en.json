@@ -393,6 +393,7 @@
   "errors.schedule_nothing_to_block": "You have no hours then to take off.",
   "errors.schedule_extra_needs_slot": "Add weekly hours at this clinic first; extra hours are linked to them.",
   "errors.schedule_range_invalid": "Choose dates from today, up to 30 days.",
+  "errors.away_span_too_long": "Choose a range of up to 31 days.",
   "errors.schedule_has_appointments": "These hours have upcoming bookings, so they can't be changed yet.",
   "errors.schedule_slot_minutes_invalid": "Choose 5 to 60 minutes, in steps of 5.",
   "errors.schedule_too_short": "These hours are shorter than the minutes per patient.",

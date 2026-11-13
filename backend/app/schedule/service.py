@@ -353,12 +353,14 @@ async def write_audit(
     resource_id: uuid.UUID,
     detail: dict[str, Any],
     user_agent: str | None,
+    role: str = ACTOR_ROLE,
 ) -> None:
+    """`role` is the doctor's by default; the S1 admin path passes "admin"."""
     await audit.write(
         session,
         action=action,
         actor_user_id=actor.user_id,
-        actor_role=ACTOR_ROLE,
+        actor_role=role,
         resource_type=resource_type,
         ip_address=actor.ip_address,
         user_agent=user_agent,

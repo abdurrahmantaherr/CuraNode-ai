@@ -32,6 +32,9 @@ SLOT_MINUTES_DEFAULT = 15
 MAX_TOKENS_MIN, MAX_TOKENS_MAX = 1, 200  # R13; the upper bound is app-only
 LATEST_END = time(23, 59)  # §7: no slot crosses midnight
 REASON_MAX = 200
+# S1: one admin away entry spans at most 31 days, inclusive. Not D7's
+# `MAX_RANGE_DAYS` (30), which limits the doctor's availability read.
+MAX_AWAY_DAYS = 31
 
 
 def _err(kind: str, **ctx: Any) -> PydanticCustomError:
@@ -285,6 +288,64 @@ class TimeOffCreate(BaseModel):
     @classmethod
     def _emergency(cls, v: Any) -> bool:
         # An HTML checkbox sends "on" when ticked and nothing otherwise.
+        return v in (True, "on", "true", "1")
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _reason(cls, v: Any) -> str | None:
+        return _reason(v)
+
+
+class AwayCreate(BaseModel):
+    """S1: a clinic admin marks a doctor away from `date_from` to `date_to`
+    (inclusive, at most `MAX_AWAY_DAYS`), whole sessions or a window. The
+    hospital and the doctor come from the URL and are scope-checked by the
+    service; they are never accepted here (`extra="forbid"`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    date_from: date
+    date_to: date
+    start_time: time | None = None
+    # Validated even when omitted, so a lone `start_time` is always refused.
+    end_time: time | None = Field(default=None, validate_default=True)
+    emergency: bool = False
+    reason: str | None = None
+
+    @field_validator("date_from", "date_to", mode="before")
+    @classmethod
+    def _dates(cls, v: Any) -> date:
+        return _future_date(v)
+
+    @field_validator("date_to")
+    @classmethod
+    def _range(cls, v: date, info: ValidationInfo) -> date:
+        start = info.data.get("date_from")
+        if start is None:
+            return v  # `date_from` already failed; its own error is reported
+        if v < start:
+            raise _err("schedule_range_invalid")
+        if (v - start).days + 1 > MAX_AWAY_DAYS:
+            raise _err("away_span_too_long")
+        return v
+
+    @field_validator("start_time", "end_time", mode="before")
+    @classmethod
+    def _times(cls, v: Any) -> time | None:
+        return _optional_time(v)
+
+    @field_validator("end_time")
+    @classmethod
+    def _window(cls, v: time | None, info: ValidationInfo) -> time | None:
+        start = info.data.get("start_time")
+        if (start is None) != (v is None) and "start_time" in info.data:
+            raise _err("schedule_time_invalid")  # both or neither
+        _check_end(start, v)
+        return v
+
+    @field_validator("emergency", mode="before")
+    @classmethod
+    def _emergency(cls, v: Any) -> bool:
         return v in (True, "on", "true", "1")
 
     @field_validator("reason", mode="before")
