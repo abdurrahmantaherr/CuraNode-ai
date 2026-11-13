@@ -56,7 +56,10 @@ class DayOptions:
 class AppointmentRow:
     """One of the patient's own appointments. `starts_at` is Pakistan wall-clock;
     `upcoming` is booked/checked-in and not yet started; `can_change` is a
-    `booked` appointment that has not started (cancel or reschedule)."""
+    `booked` appointment that has not started (cancel or reschedule);
+    `needs_new_time` marks a booked, upcoming appointment that a live away day
+    affects (S1). Only the patient's own list sets it, and it never carries the
+    away day's reason."""
 
     id: uuid.UUID
     doctor_id: uuid.UUID
@@ -68,6 +71,7 @@ class AppointmentRow:
     status: str
     upcoming: bool
     can_change: bool
+    needs_new_time: bool = False
 
 
 @dataclass(frozen=True)

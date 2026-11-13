@@ -806,6 +806,8 @@
   "booking.saved.cancelled": "آپ کی اپائنٹمنٹ منسوخ کر دی گئی ہے۔",
   "booking.appointment.title": "آپ کی اپائنٹمنٹ",
   "booking.appointment.all": "میری تمام اپائنٹمنٹس دیکھیں",
+  "booking.away.badge": "ڈاکٹر دستیاب نہیں: براہ کرم وقت بدلیں",
+  "booking.away.banner": "{doctor} {day} کو دستیاب نہیں ہیں۔ براہ کرم نیا وقت منتخب کریں یا اپائنٹمنٹ منسوخ کر دیں۔",
   "booking.doctor_day.title": "اپائنٹمنٹس",
   "booking.doctor_day.note": "صرف نام، وقت اور حالت۔ ریکارڈ کھولنے کے لیے پھر بھی مریض کی اجازت درکار ہے۔",
   "booking.doctor_day.show": "دکھائیں",

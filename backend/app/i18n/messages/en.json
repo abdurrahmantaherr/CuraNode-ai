@@ -806,6 +806,8 @@
   "booking.saved.cancelled": "Your appointment was cancelled.",
   "booking.appointment.title": "Your appointment",
   "booking.appointment.all": "See all my appointments",
+  "booking.away.badge": "Doctor away: please reschedule",
+  "booking.away.banner": "{doctor} is away on {day}. Please choose a new time or cancel.",
   "booking.doctor_day.title": "Appointments",
   "booking.doctor_day.note": "Name, time and status only. Opening a record still needs the patient's permission.",
   "booking.doctor_day.show": "Show",

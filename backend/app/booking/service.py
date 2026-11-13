@@ -36,6 +36,7 @@ from ..deps import Actor, remembered_patient_id
 from ..errors import BookingRefused, NotFound
 from ..queueing.schemas import CHANNEL_WALK_IN
 from ..schedule import service as schedule_service
+from ..schedule.away import affected_ids
 from . import slots
 from .schemas import (
     ACTIVE_STATUSES,
@@ -525,7 +526,19 @@ async def reschedule(
 
 
 # ── Lists ────────────────────────────────────────────────────────────────
-def _row(appointment: Appointment, doctor: Doctor, clinic: Clinic, now: datetime) -> AppointmentRow:
+def _is_upcoming(appointment: Appointment, now: datetime) -> bool:
+    """Held (booked or checked in) and not yet started: the Upcoming list."""
+    return appointment.status in HELD_STATUSES and slots.as_utc(appointment.slot_start) >= now
+
+
+def _row(
+    appointment: Appointment,
+    doctor: Doctor,
+    clinic: Clinic,
+    now: datetime,
+    *,
+    needs_new_time: bool = False,
+) -> AppointmentRow:
     start = slots.as_utc(appointment.slot_start)
     return AppointmentRow(
         id=appointment.id,
@@ -536,8 +549,9 @@ def _row(appointment: Appointment, doctor: Doctor, clinic: Clinic, now: datetime
         clinic_name=clinic.name,
         starts_at=start.astimezone(dbtypes.PKT),
         status=appointment.status,
-        upcoming=appointment.status in HELD_STATUSES and start >= now,
+        upcoming=_is_upcoming(appointment, now),
         can_change=appointment.status == "booked" and start > now,
+        needs_new_time=needs_new_time,
     )
 
 
@@ -550,7 +564,13 @@ async def _patient_rows(session: AsyncSession, patient_id: uuid.UUID) -> list[Ap
         .order_by(Appointment.slot_start)
     )
     now = _now()
-    return [_row(a, d, c, now) for a, d, c in (await session.execute(stmt)).all()]
+    found = (await session.execute(stmt)).all()
+    # S1: a booked appointment still ahead may sit under an away day. One query for the
+    # whole list, and none when nothing is booked and ahead (a checked-in patient is
+    # already at the clinic, so gets no notice).
+    ahead = [a for a, _, _ in found if a.status == "booked" and _is_upcoming(a, now)]
+    affected = await affected_ids(session, ahead) if ahead else set()
+    return [_row(a, d, c, now, needs_new_time=a.id in affected) for a, d, c in found]
 
 
 async def next_appointments(
