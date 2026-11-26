@@ -29,7 +29,7 @@
                 <div class="entry-row__title">{{ d.doctor_name }}
                   {% if d.status == 'pending' %}<span class="badge badge--warn">{{ t('adminsched.badge.pending') }}</span>{% endif %}
                 </div>
-                {% if d.specialty %}<div class="mono-note">{{ d.specialty }}</div>{% endif %}
+                {% if d.specialty %}<div class="field-help">{{ d.specialty }}</div>{% endif %}
                 <div class="field-help">{{ d.clinic_name }}</div>
               </div>
               <div class="entry-row__actions">

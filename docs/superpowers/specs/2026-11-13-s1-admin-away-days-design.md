@@ -96,6 +96,12 @@ is correctly **not** flagged (D7's time-off-plus-extra-hours case). Away days re
 they flag bookings too (G3). The rule is a pure function in `schedule/away.py` (`is_affected(...)`),
 taking plain values, with no database and no clock.
 
+**Amendment 2026-11-27 (final review):** extra hours may be added over away time (D7 R4), and the
+extra row hangs off a session row, often the very one that is away. A booking whose start lies inside a
+live extra window (`kind = extra`, `removed_at IS NULL`) on its **own** `schedule_id` and the same
+Pakistan date is **not** affected. "Inside" is the booking system's test (`booking.slots.in_window`:
+`extra.start <= t < extra.end`, by the start alone). The extra rows are read in the same single query.
+
 Groups: **need a new time** = status `booked` and start not in the past. **Already at the clinic** =
 status `checked_in`. A `booked` appointment whose time has passed is not flagged (no-show).
 
@@ -226,6 +232,8 @@ Affected bookings
 8. `check_in` of an affected booking is refused with `doctor_away`.
 9. Away days recorded by the doctor also flag bookings and show the patient notice.
 10. A booking made in extra hours on a day whose regular session is away is **not** flagged.
+    (Amended 2026-11-27: this includes extra hours that lie over the away time itself: a booking that
+    starts inside a live extra window on its session and date is not flagged.)
 11. The doctor's own page lists an admin-recorded away day (and can remove it, as any away day).
 12. No migration; `alembic heads` unchanged; every existing D7, booking and queue test passes unchanged.
 13. English and Urdu parity tests pass; the pages work without JavaScript and at 375 px.

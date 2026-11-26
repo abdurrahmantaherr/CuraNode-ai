@@ -1105,6 +1105,7 @@
   "adminsched.affected.need_new_time_empty": "کسی اپائنٹمنٹ کو نئے وقت کی ضرورت نہیں۔",
   "adminsched.affected.at_clinic": "کلینک میں پہنچ چکے ہیں",
   "adminsched.affected.at_clinic_empty": "کوئی متاثرہ مریض کلینک میں موجود نہیں۔",
+  "adminsched.affected.at_clinic_help": "یہ مریض کلینک میں پہلے سے موجود ہیں۔ ہو سکتا ہے آج قطار کے صفحے پر یہ ڈاکٹر نظر نہ آئیں، اس لیے انہیں خود جا کر بتائیں۔",
   "adminsched.saved.away_added": "غیر حاضری محفوظ ہو گئی۔",
   "adminsched.saved.away_exists": "یہ دن پہلے سے درج تھے۔ کچھ نیا شامل نہیں کیا گیا۔",
   "adminsched.saved.away_removed": "غیر حاضری ہٹا دی گئی۔",

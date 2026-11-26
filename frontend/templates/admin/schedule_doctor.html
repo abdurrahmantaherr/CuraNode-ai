@@ -71,7 +71,7 @@
             <li class="entry-row">
               <div class="entry-row__main">
                 <div class="entry-row__title"><span>{{ w.day }}</span> <span dir="ltr">{{ w.window }}</span></div>
-                <div class="mono-note">{{ w.per_patient }}</div>
+                <div class="field-help">{{ w.per_patient }}</div>
               </div>
             </li>
           {% endfor %}
@@ -173,6 +173,7 @@
       <div class="stack">
         <h3 class="eyebrow">{{ t('adminsched.affected.at_clinic') }}</h3>
         {% if at_clinic %}
+          <p class="field-help" role="note">{{ t('adminsched.affected.at_clinic_help') }}</p>
           {{ affected(at_clinic) }}
         {% else %}
           <p class="empty-state">{{ t('adminsched.affected.at_clinic_empty') }}</p>

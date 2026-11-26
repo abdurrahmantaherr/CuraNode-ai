@@ -1105,6 +1105,7 @@
   "adminsched.affected.need_new_time_empty": "No bookings need a new time.",
   "adminsched.affected.at_clinic": "Already at the clinic",
   "adminsched.affected.at_clinic_empty": "No affected patient is at the clinic.",
+  "adminsched.affected.at_clinic_help": "These patients are already here. The queue page may no longer list this doctor today, so please tell them in person.",
   "adminsched.saved.away_added": "Away days saved.",
   "adminsched.saved.away_exists": "Those days were already recorded. Nothing new was added.",
   "adminsched.saved.away_removed": "Away days removed.",

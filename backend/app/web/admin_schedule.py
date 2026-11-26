@@ -13,6 +13,7 @@ foreign hospital or doctor, or a malformed id: the admin is sent to the list.
 from __future__ import annotations
 
 import uuid
+from datetime import date, datetime
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -87,9 +88,12 @@ def _hhmm(value: Any) -> str:
     return value.strftime("%H:%M")
 
 
-def _day(loc: str, value: Any) -> dict[str, str]:
-    """A date as a weekday name and an ISO date (shown left to right)."""
-    return {"day": translate(f"weekday.{value.weekday()}", loc), "date": value.isoformat()}
+def _day(loc: str, value: date | datetime) -> dict[str, str]:
+    """A date as a weekday name and an ISO date (shown left to right). A
+    datetime (already Pakistan time) gives its date only; the caller shows the
+    time separately, so the page never prints a raw timestamp."""
+    day = value.date() if isinstance(value, datetime) else value
+    return {"day": translate(f"weekday.{day.weekday()}", loc), "date": day.isoformat()}
 
 
 def _desk_text(key: str, loc: str, **params: Any) -> str:
