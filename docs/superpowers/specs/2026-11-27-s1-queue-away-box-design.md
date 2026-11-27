@@ -3,7 +3,7 @@
 Date: 2026-11-27. Status: draft for approval. Follows
 `2026-11-13-s1-admin-away-days-design.md`; same branch (`feature/s1-admin-away`), before the PR.
 It replaces that design's "this is the only change to the queue" (5.5) and the "Known limitation
-(queue)" note in `CLAUDE.md`.
+(queue)" note in `CLAUDE.md`, and it narrows its acceptance criterion 8 (see 3.2).
 
 ## 1. Why
 
@@ -12,8 +12,9 @@ marked away today (whole session, or some hours) therefore takes patients off th
 queue, including people already waiting at the clinic, while their own page still says "You're
 next".
 
-**Success:** nobody expected or waiting today disappears; staff can see who to speak to; a patient's
-page never asks them to get ready while their doctor is away.
+**Success:** nobody expected or waiting today disappears; staff can see who to speak to and can
+still serve them if the doctor comes back; a patient's page never asks them to get ready while
+their doctor is away.
 
 ## 2. Approaches considered
 
@@ -30,19 +31,21 @@ It applies to away days recorded by the admin and by the doctor.
 
 Two terms:
 - **Affected booking:** the S1 rule (`schedule/away.py`), unchanged.
-- **Doctor working now:** the current time is inside one of that session's remaining hours today
-  (extra hours included).
+- **Doctor is there:** of that session's stretches today (working hours, extra hours included, and
+  away time), the latest one to have started is working time. So: not during an absence; not after
+  an absence that lasts to the end of the session; yes again once they are back, even if the queue
+  then runs past the session's end.
 
 ### 3.1 Who is in the box
 
 One box per doctor and hospital that has at least one of these today:
 1. an affected booking that is `booked` or `checked_in` (not arrived, waiting, or in the room);
-2. a patient still **waiting** for a session whose away hours are running right now, even if their
-   own time was earlier.
+2. a patient still **waiting** after an absence has begun in their session, while the doctor is not
+   there, even if their own time was earlier.
 
-A patient in the box is not also listed in the normal queue. A patient who was in the box only by
-rule 2 goes back to the normal queue when the away hours end. A walk-in is judged by arrival time,
-by the same rules.
+A patient in the box is not also listed in the normal queue. A patient who is in the box only by
+rule 2 goes back to the normal queue when the doctor is there again. A walk-in is judged by arrival
+time, by the same rules.
 
 ### 3.2 The desk
 
@@ -52,14 +55,16 @@ box exists.
 ```
 ! Dr Ayesha Khan · City Clinic: away time today. Please speak to these patients.
    Hamza   booked 10:00   in the room    [Mark seen] [Put back]
-   Bilal   booked 10:20   waiting        [Send in]  <- only while the doctor is working now
-   Sana    booked 11:00   not arrived
+   Bilal   booked 10:20   waiting        [Send in]    <- only while the doctor is there
+   Sana    booked 11:00   not arrived    [Check in]   <- only while the doctor is there
 ```
 
 - Names and times only (walk-ins keep their badge). Order: in the room, waiting (queue order), not
   arrived (by time).
-- **Send in** shows for a waiting patient only while the doctor is working now. So there is none
-  during an absence, and it returns when a doctor comes back after some hours away.
+- **Send in** (waiting) and **Check in** (not arrived) show only while the doctor is there.
+  **This narrows S1's rule** that check-in of an affected booking is always refused: without it, a
+  patient arriving after the doctor is back could not join today's queue at all (a walk-in is
+  refused because they hold a booking).
 - **Mark seen** and **Put back** work for someone in the room.
 - No "Move up" or "Make next" in the box. The normal queue's moves and positions ignore box patients.
 - The server refuses a forbidden action sent from an old page, with the existing message
@@ -71,10 +76,9 @@ Appointment page and list:
 
 | Patient is in the box and... | Sees |
 |---|---|
-| checked in, doctor not working now | "Your doctor is away. Please speak to the front desk." (list badge "Doctor away") |
-| checked in, doctor working now | "Please speak to the front desk about your turn." |
+| checked in or booked time passed, doctor not there | "Your doctor is away. Please speak to the front desk." (list badge "Doctor away") |
+| checked in or booked time passed, doctor there | "Please speak to the front desk about your turn." |
 | not arrived, booked time still ahead | the existing S1 notice only; no queue card |
-| not arrived, booked time passed | "Your doctor is away. Please speak to the front desk." |
 | in the room | unchanged |
 
 The card keeps refreshing, so removing the away day puts the normal queue card back. Other
@@ -89,7 +93,6 @@ patients' positions and waiting counts leave box patients out.
 ## 4. Not included
 
 - No button to cancel a checked-in or not-arrived visit.
-- Check-in stays refused for an affected booking, even after the doctor returns.
 - No email or SMS. No change to the dashboards' summary cards.
 
 ## 5. Done when
@@ -97,15 +100,16 @@ patients' positions and waiting counts leave box patients out.
 1. Whole session away today: the doctor's in-room, waiting and not-arrived patients are all in the
    box at their hospital, and the "no sessions" message is gone.
 2. Some hours away: affected patients are in the box; the others stay in the normal queue.
-3. While away hours run, earlier-time waiting patients are in the box; afterwards they are back.
-4. No Send in while the doctor is not working now, on the page and on the server; it works for a box
-   patient once the doctor is back (still refused if the room is occupied).
+3. A patient with an earlier time who is still waiting is in the box while the doctor is away, and
+   back in the normal queue once the doctor is there again.
+4. While the doctor is not there, a box patient has no Send in and no Check in, on the page and on
+   the server. Both work once the doctor is back (Send in still refused if the room is occupied).
 5. Mark seen and Put back work for a box patient in the room.
 6. No patient appears twice; positions and counts leave box patients out.
 7. A waiting patient whose doctor is away never sees "You're next".
 8. The patient table in 3.3 holds.
 9. Removing the away day restores the normal queue with everyone in their earlier order, and no two
-   share a place, including patients checked in during the absence.
+   share a place, including patients checked in during or after the absence.
 10. The doctor sees the box read only; another hospital's admin sees nothing of it.
 11. A day with no away time looks and behaves as before, with at most one extra database read per
     queue or appointment page; an away day at most two.
