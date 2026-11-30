@@ -393,20 +393,38 @@ async def _own_patient_id(session: AsyncSession, actor: Actor) -> uuid.UUID:
 
 
 async def _status(
-    session: AsyncSession, appointment: Appointment, entry: QueueEntry | None
+    session: AsyncSession,
+    appointment: Appointment,
+    entry: QueueEntry | None,
+    away_today: dict[uuid.UUID, away.DaySession],
 ) -> QueueStatus | None:
     """Where one appointment stands today, or None when there is nothing to show
-    (cancelled, another day, or not in the queue and not booked)."""
+    (cancelled, another day, or not in the queue and not booked). `away_today` is
+    `_away_for` of it. Someone in the away box and not in the room is told to see
+    the desk instead of a place in line; before a flagged booking's time, the
+    appointment's own away notice says it all (None)."""
     if (
         appointment.status == "cancelled"
         or slots.to_local(appointment.slot_start).date() != booking_service.current_day()
     ):
         return None
+    found = away_today.get(appointment.schedule_id)
+    at = _clock()
+    if (entry is None or entry.state == STATE_WAITING) and _boxed(appointment, entry, found, at):
+        if entry is None and slots.as_utc(appointment.slot_start) > booking_service.now():
+            return None
+        state = "see_desk" if found.doctor_is_there(at) else "away"
+        return QueueStatus(state, None, None, 0, True)
     window = await _window_of(session, appointment)
     minutes = window.slot_minutes if window is not None else DEFAULT_MINUTES
-    peers = await _peers_in(session, appointment, window)
-    waiting = [e for e, _ in peers if e.state == STATE_WAITING]
-    in_room = any(e.state == STATE_IN_ROOM for e, _ in peers)
+    if found is None:
+        peers = room = await _peers_in(session, appointment, window)
+    else:  # one read of the whole day: this window's line, and the doctor's one room
+        room = await _day_entries(session, found.schedule_id, found.day)
+        lo, hi = _range_of(appointment, window)
+        peers = [(e, a) for e, a in room if lo <= slots.as_utc(a.slot_start) < hi]
+    waiting = [e for e, a in peers if e.state == STATE_WAITING and not _boxed(a, e, found, at)]
+    in_room = any(e.state == STATE_IN_ROOM for e, _ in room)
     if entry is None:
         if appointment.status != "booked":
             return None
@@ -435,7 +453,7 @@ async def patient_status(
     ).first()
     if row is None:
         raise NotFound()
-    return await _status(session, row[0], row[1])
+    return await _status(session, row[0], row[1], await _away_for(session, [row[0]]))
 
 
 async def patient_badges(session: AsyncSession, actor: Actor) -> dict[uuid.UUID, QueueStatus]:
@@ -454,9 +472,10 @@ async def patient_badges(session: AsyncSession, actor: Actor) -> dict[uuid.UUID,
             )
         )
     ).all()
+    away_today = await _away_for(session, [appointment for appointment, _ in rows])
     badges: dict[uuid.UUID, QueueStatus] = {}
     for appointment, entry in rows:
-        status = await _status(session, appointment, entry)
+        status = await _status(session, appointment, entry, away_today)
         if status is not None:
             badges[appointment.id] = status
     return badges

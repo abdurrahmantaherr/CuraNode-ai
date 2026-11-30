@@ -133,8 +133,9 @@ class PatientHit:
 @dataclass(frozen=True)
 class QueueStatus:
     """What a patient sees about their own place. `state` is `expected`,
-    `waiting`, `next`, `in_room` or `served`; `live` says the page should keep
-    refreshing itself."""
+    `waiting`, `next`, `in_room` or `served`, or, while away time catches them,
+    `away` (the doctor is not there) or `see_desk` (the doctor is there again);
+    `live` says the page should keep refreshing itself."""
 
     state: str
     position: int | None
