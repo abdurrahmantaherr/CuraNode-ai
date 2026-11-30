@@ -152,11 +152,12 @@ async def test_check_in_inside_an_extra_over_away_time_succeeds(db, clinic, leav
     assert (await entry_of(db, appointment)).state == "waiting"
 
 
-async def test_check_in_outside_the_extra_on_the_away_day_is_still_refused(db, clinic):
+async def test_check_in_outside_the_extra_on_the_away_day_is_still_refused(db, clinic, monkeypatch):
     doctor, schedule, admin = await desk(db, clinic)
     appointment = await booked_today(db, clinic, doctor, schedule, await person(db, 1), "16:00")
     await add_away_row(db, schedule, TODAY)
     await add_away_row(db, schedule, TODAY, kind="extra", start="13:00", end="15:00")
+    freeze(monkeypatch, now=at(TODAY, "15:30"))  # the extra hours have ended
 
     with pytest.raises(QueueRefused) as exc:
         await queue_service.check_in(db, admin, appointment.id)

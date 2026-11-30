@@ -172,6 +172,30 @@ def _boxed(
     return entry is not None and entry.state == STATE_WAITING and found.absence_in_force(at)
 
 
+async def _away_of(session: AsyncSession, appointment: Appointment) -> away.DaySession | None:
+    """The away picture of one appointment's session, or None when today has no away
+    time for it."""
+    return (await _away_for(session, [appointment])).get(appointment.schedule_id)
+
+
+async def _day_entries(
+    session: AsyncSession, schedule_id: uuid.UUID, day: date
+) -> list[tuple[QueueEntry, Appointment]]:
+    """Every queue entry of one weekly session on one day, whatever windows away
+    time has cut it into."""
+    return await _session_entries(session, schedule_id, *_day_bounds(day))
+
+
+async def _room_peers(
+    session: AsyncSession, appointment: Appointment, found: away.DaySession | None
+) -> list[tuple[QueueEntry, Appointment]]:
+    """The entries that share the appointment's room: its whole day on a day with
+    away time (the doctor has one room, however the day is cut), else its window."""
+    if found is None:
+        return await _peers(session, appointment)
+    return await _day_entries(session, found.schedule_id, found.day)
+
+
 # ── The admin's and the doctor's views ───────────────────────────────────
 def _line(appointment: Appointment, name: str, entry: QueueEntry | None) -> Line:
     return Line(
@@ -534,13 +558,25 @@ async def check_in(
         raise QueueRefused("not_today")
     if not await booking_service.is_bookable(session, appointment.doctor_id, appointment.clinic_id):
         raise QueueRefused("doctor_unavailable")
-    if await away.booking_is_affected(session, appointment):
-        raise QueueRefused("doctor_away")  # before `_window_of`, which drops an away day's window
-    window = await _window_of(session, appointment)
+    found = await _away_of(session, appointment)
+    at = _clock()
+    flagged = found is not None and found.affects(slots.to_local(appointment.slot_start).time())
+    # A flagged booking has no window of its own left: away time has cut it out.
+    window = None if flagged else await _window_of(session, appointment)
     if window is None or booking_service.now() >= slots.window_bounds(window)[1]:
-        raise QueueRefused("session_over")
-    lo, hi = slots.window_bounds(window)
-    entries = await _session_entries(session, window.schedule_id, lo, hi)
+        if found is None:
+            raise QueueRefused("session_over")
+        # Their own time is cut away or past: they can join only while the doctor is there.
+        if not found.doctor_is_there(at):
+            away_now = flagged or found.absence_in_force(at)
+            raise QueueRefused("doctor_away" if away_now else "session_over")
+        ends = found.working_ends()
+        if ends is None or at >= ends:
+            raise QueueRefused("session_over")
+    if found is None:
+        entries = await _session_entries(session, window.schedule_id, *slots.window_bounds(window))
+    else:  # places stay unique across the day's windows
+        entries = await _day_entries(session, found.schedule_id, found.day)
     entry = _new_entry(appointment.id, order.next_token(e.token_number for e, _ in entries))
     session.add(entry)
     appointment.status = "checked_in"
@@ -558,7 +594,11 @@ async def send_in(
     entry, appointment = await _locked_entry(session, actor, entry_id)
     if entry.state != STATE_WAITING:
         raise QueueRefused("not_waiting")
-    peers = await _peers(session, appointment)
+    found = await _away_of(session, appointment)
+    at = _clock()
+    if _boxed(appointment, entry, found, at) and not found.doctor_is_there(at):
+        raise QueueRefused("doctor_away")
+    peers = await _room_peers(session, appointment, found)
     if any(other.state == STATE_IN_ROOM for other, _ in peers):
         raise QueueRefused("room_occupied")
     entry.state = STATE_IN_ROOM
@@ -601,9 +641,13 @@ async def _move(
     entry, appointment = await _locked_entry(session, actor, entry_id)
     if entry.state != STATE_WAITING:
         raise QueueRefused("not_waiting")
+    found = await _away_of(session, appointment)
+    at = _clock()
+    if _boxed(appointment, entry, found, at):
+        raise QueueRefused("doctor_away")  # the away box has no order to change
     peers = await _peers(session, appointment)
     waiting = sorted(
-        (e for e, _ in peers if e.state == STATE_WAITING),
+        (e for e, a in peers if e.state == STATE_WAITING and not _boxed(a, e, found, at)),
         key=lambda e: (e.token_number, str(e.id)),
     )
     ids = [e.id for e in waiting]
@@ -767,7 +811,10 @@ async def add_walk_in(
     except IntegrityError:  # the index caught a clash the checks did not see
         await session.rollback()
         raise QueueRefused("try_again") from None
-    entries = await _session_entries(session, window.schedule_id, lo, hi)
+    if await _away_of(session, appointment) is None:
+        entries = await _session_entries(session, window.schedule_id, lo, hi)
+    else:  # places stay unique across the day's windows
+        entries = await _day_entries(session, window.schedule_id, today)
     entry = _new_entry(appointment.id, order.next_token(e.token_number for e, _ in entries))
     session.add(entry)
     await session.flush()
