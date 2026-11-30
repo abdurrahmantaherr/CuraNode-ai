@@ -81,7 +81,7 @@
               {% for line in v.waiting %}
                 <li class="entry-row">
                   <div class="entry-row__main">
-                    <div class="entry-row__title">#{{ loop.index }} {{ line.patient_name }}
+                    <div class="entry-row__title">#{{ line.place or loop.index }} {{ line.patient_name }}
                       {% if line.walk_in %}<span class="badge badge--neutral">{{ t('queue.badge.walk_in') }}</span>{% endif %}
                     </div>
                     <div class="mono" dir="ltr">

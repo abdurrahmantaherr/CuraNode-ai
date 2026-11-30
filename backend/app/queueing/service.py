@@ -19,7 +19,9 @@ unknown id is one identical `NotFound`.
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import func, or_, select
@@ -189,8 +191,9 @@ async def _day_entries(
 async def _room_peers(
     session: AsyncSession, appointment: Appointment, found: away.DaySession | None
 ) -> list[tuple[QueueEntry, Appointment]]:
-    """The entries that share the appointment's room: its whole day on a day with
-    away time (the doctor has one room, however the day is cut), else its window."""
+    """The entries that share the appointment's room and waiting line: the whole day
+    on a day with away time (the doctor has one room, however the day is cut), else
+    its window."""
     if found is None:
         return await _peers(session, appointment)
     return await _day_entries(session, found.schedule_id, found.day)
@@ -291,7 +294,14 @@ async def _board(session: AsyncSession, pairs: list[tuple[Doctor, Clinic]]) -> Q
             rows = [row for row in cut_rows if row[0].schedule_id in here]
         in_box: list[AwayLine] = []
         boxed_ids: set[uuid.UUID] = set()
-        occupied: set[uuid.UUID] = set()  # sessions whose room holds a box patient
+        # Sessions with away time whose one room is taken, wherever that patient is listed.
+        occupied = {
+            appointment.schedule_id
+            for appointment, _, entry in rows
+            if appointment.schedule_id in here
+            and entry is not None
+            and entry.state == STATE_IN_ROOM
+        }
         for appointment, name, entry in rows:
             found = here.get(appointment.schedule_id)
             if not _boxed(appointment, entry, found, at):
@@ -299,11 +309,18 @@ async def _board(session: AsyncSession, pairs: list[tuple[Doctor, Clinic]]) -> Q
             line = _line(appointment, name, entry)
             in_box.append(_away_line(line, found, at))
             boxed_ids.add(appointment.id)
-            if line.state == STATE_IN_ROOM:
-                occupied.add(appointment.schedule_id)
         if in_box:
             ordered = tuple(sorted(in_box, key=_in_box_order))
             boxes.append(AwayBox(doctor.full_name, clinic.name, ordered))
+        places: dict[uuid.UUID, int] = {}  # the one line of each session with away time
+        line_so_far: Counter[uuid.UUID] = Counter()
+        for appointment, _, entry in sorted(
+            (r for r in rows if r[2] is not None and r[2].state == STATE_WAITING),
+            key=lambda r: r[2].token_number,
+        ):
+            if appointment.schedule_id in here and appointment.id not in boxed_ids:
+                line_so_far[appointment.schedule_id] += 1
+                places[appointment.id] = line_so_far[appointment.schedule_id]
         for window in windows:
             lo, hi = slots.window_bounds(window)
             mine = [
@@ -312,7 +329,11 @@ async def _board(session: AsyncSession, pairs: list[tuple[Doctor, Clinic]]) -> Q
                 if appointment.schedule_id == window.schedule_id
                 and lo <= slots.as_utc(appointment.slot_start) < hi
             ]
-            listed = [ln for ln in mine if ln.appointment_id not in boxed_ids]
+            listed = [
+                replace(ln, place=places.get(ln.appointment_id))
+                for ln in mine
+                if ln.appointment_id not in boxed_ids
+            ]
             in_room = next((ln for ln in listed if ln.state == STATE_IN_ROOM), None)
             views.append(
                 SessionView(
@@ -418,13 +439,11 @@ async def _status(
     window = await _window_of(session, appointment)
     minutes = window.slot_minutes if window is not None else DEFAULT_MINUTES
     if found is None:
-        peers = room = await _peers_in(session, appointment, window)
-    else:  # one read of the whole day: this window's line, and the doctor's one room
-        room = await _day_entries(session, found.schedule_id, found.day)
-        lo, hi = _range_of(appointment, window)
-        peers = [(e, a) for e, a in room if lo <= slots.as_utc(a.slot_start) < hi]
+        peers = await _peers_in(session, appointment, window)
+    else:  # one room and one line for the whole day, however away time has cut it
+        peers = await _day_entries(session, found.schedule_id, found.day)
     waiting = [e for e, a in peers if e.state == STATE_WAITING and not _boxed(a, e, found, at)]
-    in_room = any(e.state == STATE_IN_ROOM for e, _ in room)
+    in_room = any(e.state == STATE_IN_ROOM for e, _ in peers)
     if entry is None:
         if appointment.status != "booked":
             return None
@@ -664,7 +683,7 @@ async def _move(
     at = _clock()
     if _boxed(appointment, entry, found, at):
         raise QueueRefused("doctor_away")  # the away box has no order to change
-    peers = await _peers(session, appointment)
+    peers = await _room_peers(session, appointment, found)
     waiting = sorted(
         (e for e, a in peers if e.state == STATE_WAITING and not _boxed(a, e, found, at)),
         key=lambda e: (e.token_number, str(e.id)),

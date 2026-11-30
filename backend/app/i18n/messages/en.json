@@ -874,7 +874,7 @@
   "queue.card.see_desk": "Please speak to the front desk about your turn.",
   "queue.away.title": "{doctor} · {clinic}: away time today. Please speak to these patients.",
   "queue.away.not_arrived": "Not arrived",
-  "queue.away.room_taken": "Someone listed in the away box is in the room.",
+  "queue.away.room_taken": "Someone listed elsewhere on this page is in the room.",
   "queue.card.waiting_total": "People waiting: {count}",
   "queue.card.updated": "Last updated {time}",
   "queue.card.refresh": "Refresh",

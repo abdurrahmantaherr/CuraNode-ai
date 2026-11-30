@@ -62,7 +62,9 @@ class SessionKey:
 class Line:
     """One patient in one session. `state` is `expected` (booked, not arrived),
     `waiting`, `in_room` or `served`. `booked_at` is Pakistan wall-clock: the
-    booked time, or a walk-in's arrival."""
+    booked time, or a walk-in's arrival. `place` is set only for a waiting patient
+    on a day with away time: their place in the day's one line, which a window's
+    own list cannot count (None: count within the list)."""
 
     appointment_id: uuid.UUID
     entry_id: uuid.UUID | None
@@ -71,6 +73,7 @@ class Line:
     token: int | None
     booked_at: datetime
     walk_in: bool
+    place: int | None = None
 
 
 @dataclass(frozen=True)
@@ -90,7 +93,8 @@ class SessionView:
     waiting: tuple[Line, ...]
     expected: tuple[Line, ...]
     seen: tuple[Line, ...]
-    # Someone of this session who is listed in the away box is in the room.
+    # Someone of this session listed elsewhere (the away box, or another of the day's
+    # windows) is in the room.
     room_taken_elsewhere: bool = False
 
 

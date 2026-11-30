@@ -31,7 +31,7 @@
           <ol class="qlist">
             {% for line in v.waiting %}
               <li class="qlist__item">
-                <span class="qlist__pos" aria-hidden="true">{{ loop.index }}</span>
+                <span class="qlist__pos" aria-hidden="true">{{ line.place or loop.index }}</span>
                 <span class="qlist__name">{{ line.patient_name }}</span>
                 {% if line.walk_in %}<span class="badge badge--neutral">{{ t('queue.badge.walk_in') }}</span>{% endif %}
               </li>

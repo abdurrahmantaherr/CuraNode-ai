@@ -69,6 +69,10 @@ box exists.
 - **Added while planning (2026-11-30):** a patient whose own earlier time has already passed
   (running late) can also check in once the doctor is back; while the absence is running they are
   refused with "The doctor is away that day." Without this, cutting the session would shut them out.
+- **Added after the final review:** on a day with away time, the room and the waiting line are
+  one for the whole weekly session, however the day is cut. A card does not call the room free while
+  anyone of the session is in it, and a patient's place and wait, **Move up** and **Make next** count
+  the whole day, and so do the numbers on the cards.
 - **Mark seen** and **Put back** work for someone in the room.
 - No "Move up" or "Make next" in the box. The normal queue's moves and positions ignore box patients.
 - The server refuses a forbidden action sent from an old page, with the existing message
@@ -97,6 +101,9 @@ patients' positions and waiting counts leave box patients out.
 ## 4. Not included
 
 - No button to cancel a checked-in or not-arrived visit.
+- **Known limit:** "doctor is there" is judged per session. A patient still waiting after an absence
+  that runs to the end of their session stays in the box without Send in, even if the doctor is back
+  for a later session that day. The way out is to remove the away time.
 - No email or SMS. No change to the dashboards' summary cards.
 
 ## 5. Done when

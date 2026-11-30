@@ -13,7 +13,7 @@ from tests.queue_helpers import entry_of, make_admin
 
 TITLE = "Dr Queue · Shifa International: away time today. Please speak to these patients."
 EMPTY = "No doctor sessions today at your clinic."
-TAKEN = "Someone listed in the away box is in the room."
+TAKEN = "Someone listed elsewhere on this page is in the room."
 
 
 @pytest.fixture(autouse=True)
@@ -127,3 +127,30 @@ def test_the_urdu_box_heading_has_room_for_its_letters():
     css = (root / "static" / "css" / "pages.css").read_text(encoding="utf8")
     assert 'class="panel stack qaway"' in template
     assert 'html[lang="ur"] .qaway .panel__label { line-height: 1.9; }' in css
+
+
+@pytest.mark.parametrize(
+    ("email", "path", "expected"),
+    [
+        ("queue.admin@x.com", "/en/admin/queue", "#2 Patient 2"),
+        ("queue.dr@x.com", "/en/doctor", "In queue #2"),
+        (
+            "queue.dr@x.com",
+            "/en/doctor/appointments",
+            'aria-hidden="true">2</span>\n                <span class="qlist__name">Patient 2<',
+        ),
+    ],
+)
+async def test_the_second_card_continues_the_days_numbering(
+    client, db, clinic, monkeypatch, email, path, expected
+):
+    patient = await setup(client, db, clinic, "14:00", "15:00")
+    await patient(1, "13:30", token=1)
+    await patient(2, "15:00", token=2)
+    clock(monkeypatch, "15:30")
+    client.cookies.clear()
+    await login(client, email)
+
+    page = (await client.get(path)).text
+
+    assert expected in page

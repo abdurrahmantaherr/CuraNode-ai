@@ -874,7 +874,7 @@
   "queue.card.see_desk": "اپنی باری کے بارے میں براہ کرم فرنٹ ڈیسک سے بات کریں۔",
   "queue.away.title": "{doctor} · {clinic}: آج ڈاکٹر کی غیر موجودگی کا وقت ہے۔ براہ کرم ان مریضوں سے بات کریں۔",
   "queue.away.not_arrived": "ابھی نہیں پہنچے",
-  "queue.away.room_taken": "غیر موجودگی والے خانے میں درج ایک مریض کمرے میں ہے۔",
+  "queue.away.room_taken": "اس صفحے پر کسی اور جگہ درج ایک مریض کمرے میں ہے۔",
   "queue.card.waiting_total": "انتظار میں لوگ: {count}",
   "queue.card.updated": "آخری اپ ڈیٹ {time}",
   "queue.card.refresh": "ریفریش",

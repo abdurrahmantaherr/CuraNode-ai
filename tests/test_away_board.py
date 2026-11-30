@@ -230,3 +230,48 @@ async def test_two_doctors_away_cost_one_away_read_and_one_booking_read(
     assert [b.doctor_name for b in board.away] == ["Dr Queue", "Dr Two"]
     assert len(calls) == 1
     assert sum("FROM appointment JOIN patient" in s for s in seen) == 1
+
+
+async def test_someone_from_another_window_in_the_room_marks_the_room_as_taken(
+    db, clinic, monkeypatch
+):
+    # Final review: the room is one for the whole day, so a window must not call it
+    # free while a patient listed in another window is in it.
+    doctor, schedule, admin = await desk_today(db, clinic)
+    await arrival(db, clinic, doctor, schedule, 1, "13:30", token=1, state="in_room")
+    await arrival(db, clinic, doctor, schedule, 2, "15:00", token=2)
+    await add_away_row(db, schedule, TODAY, start="14:00", end="15:00")
+    clock(monkeypatch, "15:30")
+
+    first, second = (await service.admin_board(db, admin)).sessions
+
+    assert names([first.in_room]) == ["Patient 1"] and not first.room_taken_elsewhere
+    assert second.in_room is None and second.room_taken_elsewhere
+
+
+async def test_places_on_the_cards_count_the_whole_cut_day(db, clinic, monkeypatch):
+    # Final review: the cards must number patients as the patients' own pages do.
+    doctor, schedule, admin = await desk_today(db, clinic)
+    await arrival(db, clinic, doctor, schedule, 1, "13:30", token=1)
+    await arrival(db, clinic, doctor, schedule, 2, "15:00", token=2)
+    await arrival(db, clinic, doctor, schedule, 3, "14:15", token=3)  # in the box
+    await arrival(db, clinic, doctor, schedule, 4, "15:15", token=4)
+    await add_away_row(db, schedule, TODAY, start="14:00", end="15:00")
+    clock(monkeypatch, "15:30")
+
+    first, second = (await service.admin_board(db, admin)).sessions
+
+    assert [(ln.patient_name, ln.place) for ln in first.waiting] == [("Patient 1", 1)]
+    assert [(ln.patient_name, ln.place) for ln in second.waiting] == [
+        ("Patient 2", 2),
+        ("Patient 4", 3),
+    ]
+
+
+async def test_a_day_without_away_time_leaves_places_to_each_card(db, clinic):
+    doctor, schedule, admin = await desk_today(db, clinic)
+    await arrival(db, clinic, doctor, schedule, 1, "13:30", token=1)
+
+    [view] = (await service.admin_board(db, admin)).sessions
+
+    assert [ln.place for ln in view.waiting] == [None]

@@ -171,3 +171,12 @@ async def test_a_walk_in_added_during_the_absence(db, clinic, monkeypatch):
     clock(monkeypatch, "15:30")
     board = await service.admin_board(db, admin)
     assert [line.patient_name for line in board.sessions[1].waiting] == ["Walk Er"]
+
+
+async def test_make_next_works_across_the_cut_day(db, clinic, monkeypatch):
+    # Final review: with one line for the day, "next" means next for the room.
+    admin, patient, _ = await setup(db, clinic, "14:00", "15:00")
+    first, second = await patient(1, "13:30", token=1), await patient(2, "15:00", token=2)
+    clock(monkeypatch, "15:30")
+    await service.make_next(db, admin, (await entry_of(db, second)).id)
+    assert await places(db, first, second) == [2, 1]

@@ -137,3 +137,22 @@ async def test_one_away_read_per_page(db, clinic, monkeypatch):
     assert len(calls) == 1
     assert len(await service.patient_badges(db, actor)) == 2
     assert len(calls) == 2
+
+
+async def test_only_one_patient_is_next_across_a_cut_day(db, clinic, monkeypatch):
+    # Final review: two windows, one room, one line in arrival order.
+    *_, patient, _ = await setup(db, clinic)
+    first, first_actor = await patient(1, "13:30", token=1)
+    second, second_actor = await patient(2, "15:00", token=2)
+    clock(monkeypatch, "15:30")
+
+    ahead = await service.patient_status(db, first_actor, first.id)
+    behind = await service.patient_status(db, second_actor, second.id)
+
+    assert (ahead.state, ahead.position, ahead.waiting_total) == ("next", 1, 2)
+    assert (behind.state, behind.position, behind.waiting_total, behind.wait_minutes) == (
+        "waiting",
+        2,
+        2,
+        15,
+    )
