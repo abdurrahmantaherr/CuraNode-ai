@@ -218,6 +218,8 @@ html[lang="ur"] .nextup__who { line-height: 1.7; }
 .qdesk .entry-row__title { font-size: var(--fs-18); font-weight: 600; }
 .qdesk .eyebrow { margin-block: var(--s-2) var(--s-1); }
 .qdesk__free { margin: 0; padding: var(--s-3) var(--s-4); border-radius: var(--r-3); background: var(--surface-2); color: var(--text-2); font-weight: 600; }
+/* The away box's heading is a sentence: give wrapped Urdu lines room. */
+html[lang="ur"] .qaway .panel__label { line-height: 1.9; }
 /* The row's actions read as one segmented control. */
 .qdesk .entry-row__actions {
   display: inline-flex;

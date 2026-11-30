@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from app.i18n.catalogue import translate
 
@@ -115,3 +117,13 @@ def test_the_admin_help_points_to_the_box():
         "These patients are already here. The queue page lists them in the away box for this "
         "doctor. Please speak to them."
     )
+
+
+def test_the_urdu_box_heading_has_room_for_its_letters():
+    # The heading is a long sentence: at the panel heading's 1.3 line height the
+    # Urdu lines ran into each other on a phone.
+    root = Path(__file__).resolve().parents[1] / "frontend"
+    template = (root / "templates" / "queue" / "_away_boxes.html").read_text(encoding="utf8")
+    css = (root / "static" / "css" / "pages.css").read_text(encoding="utf8")
+    assert 'class="panel stack qaway"' in template
+    assert 'html[lang="ur"] .qaway .panel__label { line-height: 1.9; }' in css

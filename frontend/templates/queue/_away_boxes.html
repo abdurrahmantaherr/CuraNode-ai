@@ -10,7 +10,7 @@
 {% endmacro %}
 
 {% for box in away_boxes|default([]) %}
-  <section class="panel stack" aria-labelledby="away-{{ loop.index }}">
+  <section class="panel stack qaway" aria-labelledby="away-{{ loop.index }}">
     <h2 id="away-{{ loop.index }}" class="panel__label">{{ t('queue.away.title', doctor=box.doctor_name, clinic=box.clinic_name) }}</h2>
     <ul class="entry-list">
       {% for item in box.lines %}
