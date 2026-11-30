@@ -3,6 +3,10 @@
 A queue is one doctor session: one effective window on one date at one clinic,
 the same unit booking uses for the cap. A queue entry belongs to a session
 through its appointment (`schedule_id` and a `slot_start` inside the window).
+
+On a day with away time (S1), patients caught by it leave the normal queue for
+the *away box*, derived on every read (`_boxed`); nothing is stored. A day
+without away rows behaves as if the box did not exist.
 Every action takes the doctor lock (`schedule_service.lock_doctor`) first, then
 re-reads the queue, then writes; the database enforces neither unique tokens nor
 the cap, so this lock is the guard.
@@ -15,6 +19,7 @@ unknown id is one identical `NotFound`.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import func, or_, select
@@ -24,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..audit import writer as audit
 from ..booking import service as booking_service
 from ..booking import slots
-from ..booking.schemas import ACTIVE_STATUSES, DEFAULT_MINUTES
+from ..booking.schemas import ACTIVE_STATUSES, DEFAULT_MINUTES, HELD_STATUSES
 from ..db.models import Appointment, Clinic, Doctor, Patient, QueueEntry, UserRole
 from ..deps import Actor
 from ..errors import NotFound, QueueRefused
@@ -39,8 +44,11 @@ from .schemas import (
     STATE_IN_ROOM,
     STATE_SERVED,
     STATE_WAITING,
+    AwayBox,
+    AwayLine,
     Line,
     PatientHit,
+    QueueBoard,
     QueueStatus,
     SessionKey,
     SessionView,
@@ -125,6 +133,45 @@ async def _peers(
     return await _peers_in(session, appointment, await _window_of(session, appointment))
 
 
+# ── Away time today (S1) ─────────────────────────────────────────────────
+def _clock() -> time:
+    """The Pakistan wall-clock time now."""
+    return slots.to_local(booking_service.now()).time()
+
+
+async def _away_for(
+    session: AsyncSession, appointments: Sequence[Appointment]
+) -> dict[uuid.UUID, away.DaySession]:
+    """The away picture of the sessions behind today's live appointments among
+    `appointments`, by `schedule_id`. One query; none when there is no such one."""
+    today = booking_service.current_day()
+    wanted = {
+        a.schedule_id
+        for a in appointments
+        if a.schedule_id is not None
+        and a.status != "cancelled"
+        and slots.to_local(a.slot_start).date() == today
+    }
+    return await away.day_sessions(session, today, schedule_ids=wanted)
+
+
+def _boxed(
+    appointment: Appointment,
+    entry: QueueEntry | None,
+    found: away.DaySession | None,
+    at: time,
+) -> bool:
+    """True when this patient belongs in the away box: a booked or checked-in
+    appointment that away time affects, or a patient still waiting while an absence
+    is running in their session. `found` is that session's away picture (None: no
+    away time today) and `at` the Pakistan time now."""
+    if found is None or appointment.status not in HELD_STATUSES:
+        return False
+    if found.affects(slots.to_local(appointment.slot_start).time()):
+        return True
+    return entry is not None and entry.state == STATE_WAITING and found.absence_in_force(at)
+
+
 # ── The admin's and the doctor's views ───────────────────────────────────
 def _line(appointment: Appointment, name: str, entry: QueueEntry | None) -> Line:
     return Line(
@@ -138,31 +185,101 @@ def _line(appointment: Appointment, name: str, entry: QueueEntry | None) -> Line
     )
 
 
-async def _views(session: AsyncSession, pairs: list[tuple[Doctor, Clinic]]) -> list[SessionView]:
-    """One `SessionView` per session today of each (doctor, hospital) pair."""
+async def _day_rows(
+    session: AsyncSession, day_lo: datetime, day_hi: datetime, *where
+) -> list[tuple[Appointment, str, QueueEntry | None]]:
+    """Today's active appointments matching `where`, by time, each with the
+    patient's name and its queue entry if any."""
+    rows = await session.execute(
+        select(Appointment, Patient.full_name, QueueEntry)
+        .join(Patient, Patient.id == Appointment.patient_id)
+        .join(QueueEntry, QueueEntry.appointment_id == Appointment.id, isouter=True)
+        .where(
+            *where,
+            Appointment.slot_start >= day_lo,
+            Appointment.slot_start < day_hi,
+            Appointment.status.in_(ACTIVE_STATUSES),
+        )
+        .order_by(Appointment.slot_start)
+        .execution_options(populate_existing=True)
+    )
+    return [(appointment, name, entry) for appointment, name, entry in rows.all()]
+
+
+_BOX_ORDER = {STATE_IN_ROOM: 0, STATE_WAITING: 1, "expected": 2}
+
+
+def _away_line(line: Line, found: away.DaySession, at: time) -> AwayLine:
+    """What the desk may do for a box patient: check in or send in only while the
+    doctor is there, and no check-in once the working time has ended."""
+    there = found.doctor_is_there(at)
+    ends = found.working_ends()
+    return AwayLine(
+        line,
+        can_check_in=line.state == "expected" and there and ends is not None and at < ends,
+        can_send_in=line.state == STATE_WAITING and there,
+    )
+
+
+def _in_box_order(item: AwayLine) -> tuple[int, int, datetime]:
+    line = item.line
+    return _BOX_ORDER[line.state], _token(line), line.booked_at
+
+
+async def _board(session: AsyncSession, pairs: list[tuple[Doctor, Clinic]]) -> QueueBoard:
+    """One `SessionView` per session today of each (doctor, hospital) pair, and one
+    away box per pair that has patients caught by away time. At most two reads more
+    than a day without away time needs: the away rows, and the bookings of the
+    pairs whose whole day is cut away."""
     day = booking_service.current_day()
     day_lo, day_hi = _day_bounds(day)
-    views: list[SessionView] = []
+    at = _clock()
+    away_today = await away.day_sessions(session, day, doctor_ids={d.id for d, _ in pairs})
+    todo = []
     for doctor, clinic in pairs:
         windows = await booking_service.session_windows(session, doctor.id, clinic.id, day)
-        if not windows:
-            continue
-        rows = (
-            await session.execute(
-                select(Appointment, Patient.full_name, QueueEntry)
-                .join(Patient, Patient.id == Appointment.patient_id)
-                .join(QueueEntry, QueueEntry.appointment_id == Appointment.id, isouter=True)
-                .where(
-                    Appointment.doctor_id == doctor.id,
-                    Appointment.clinic_id == clinic.id,
-                    Appointment.slot_start >= day_lo,
-                    Appointment.slot_start < day_hi,
-                    Appointment.status.in_(ACTIVE_STATUSES),
-                )
-                .order_by(Appointment.slot_start)
-                .execution_options(populate_existing=True)
+        here = {
+            schedule_id: found
+            for schedule_id, found in away_today.items()
+            if (found.doctor_id, found.clinic_id) == (doctor.id, clinic.id)
+        }
+        if windows or here:
+            todo.append((doctor, clinic, windows, here))
+
+    # A pair with no window left today still has bookings to show: read them together.
+    cut = {schedule_id for _, _, windows, here in todo if not windows for schedule_id in here}
+    cut_rows = (
+        await _day_rows(session, day_lo, day_hi, Appointment.schedule_id.in_(cut)) if cut else []
+    )
+
+    views: list[SessionView] = []
+    boxes: list[AwayBox] = []
+    for doctor, clinic, windows, here in todo:
+        if windows:
+            rows = await _day_rows(
+                session,
+                day_lo,
+                day_hi,
+                Appointment.doctor_id == doctor.id,
+                Appointment.clinic_id == clinic.id,
             )
-        ).all()
+        else:
+            rows = [row for row in cut_rows if row[0].schedule_id in here]
+        in_box: list[AwayLine] = []
+        boxed_ids: set[uuid.UUID] = set()
+        occupied: set[uuid.UUID] = set()  # sessions whose room holds a box patient
+        for appointment, name, entry in rows:
+            found = here.get(appointment.schedule_id)
+            if not _boxed(appointment, entry, found, at):
+                continue
+            line = _line(appointment, name, entry)
+            in_box.append(_away_line(line, found, at))
+            boxed_ids.add(appointment.id)
+            if line.state == STATE_IN_ROOM:
+                occupied.add(appointment.schedule_id)
+        if in_box:
+            ordered = tuple(sorted(in_box, key=_in_box_order))
+            boxes.append(AwayBox(doctor.full_name, clinic.name, ordered))
         for window in windows:
             lo, hi = slots.window_bounds(window)
             mine = [
@@ -171,6 +288,8 @@ async def _views(session: AsyncSession, pairs: list[tuple[Doctor, Clinic]]) -> l
                 if appointment.schedule_id == window.schedule_id
                 and lo <= slots.as_utc(appointment.slot_start) < hi
             ]
+            listed = [ln for ln in mine if ln.appointment_id not in boxed_ids]
+            in_room = next((ln for ln in listed if ln.state == STATE_IN_ROOM), None)
             views.append(
                 SessionView(
                     key=SessionKey(doctor.id, clinic.id, window.schedule_id, window.start),
@@ -181,19 +300,23 @@ async def _views(session: AsyncSession, pairs: list[tuple[Doctor, Clinic]]) -> l
                     end=window.end,
                     slot_minutes=window.slot_minutes,
                     cap=window.max_tokens,
-                    used=len(mine),
-                    in_room=next((ln for ln in mine if ln.state == STATE_IN_ROOM), None),
+                    used=len(mine),  # box patients still hold their places
+                    in_room=in_room,
                     waiting=tuple(
-                        sorted((ln for ln in mine if ln.state == STATE_WAITING), key=_token)
+                        sorted((ln for ln in listed if ln.state == STATE_WAITING), key=_token)
                     ),
                     expected=tuple(
-                        sorted((ln for ln in mine if ln.state == "expected"), key=_booked)
+                        sorted((ln for ln in listed if ln.state == "expected"), key=_booked)
                     ),
-                    seen=tuple(sorted((ln for ln in mine if ln.state == STATE_SERVED), key=_token)),
+                    seen=tuple(
+                        sorted((ln for ln in listed if ln.state == STATE_SERVED), key=_token)
+                    ),
+                    room_taken_elsewhere=in_room is None and window.schedule_id in occupied,
                 )
             )
     views.sort(key=lambda v: (v.doctor_name, v.clinic_name, v.start))
-    return views
+    boxes.sort(key=lambda b: (b.doctor_name, b.clinic_name))
+    return QueueBoard(views, tuple(boxes))
 
 
 def _token(line: Line) -> int:
@@ -204,15 +327,15 @@ def _booked(line: Line) -> datetime:
     return line.booked_at
 
 
-async def admin_sessions(session: AsyncSession, actor: Actor) -> list[SessionView]:
-    """Today's sessions of the verified doctors at the admin's own clinics."""
+async def admin_board(session: AsyncSession, actor: Actor) -> QueueBoard:
+    """Today's queue of the verified doctors at the admin's own clinics."""
     clinics = _staff(actor)
     pairs = [(d, c) for d, c in await booking_service.visible_pairs(session) if c.id in clinics]
-    return await _views(session, pairs)
+    return await _board(session, pairs)
 
 
-async def doctor_queue(session: AsyncSession, actor: Actor) -> list[SessionView]:
-    """A verified doctor's own sessions today. Anyone else is `NotFound`."""
+async def doctor_board(session: AsyncSession, actor: Actor) -> QueueBoard:
+    """A verified doctor's own queue today. Anyone else is `NotFound`."""
     if actor.role != UserRole.DOCTOR.value or not actor.is_verified_doctor:
         raise NotFound()
     pairs = [
@@ -220,7 +343,17 @@ async def doctor_queue(session: AsyncSession, actor: Actor) -> list[SessionView]
         for d, c in await booking_service.visible_pairs(session)
         if d.user_id == actor.user_id
     ]
-    return await _views(session, pairs)
+    return await _board(session, pairs)
+
+
+async def admin_sessions(session: AsyncSession, actor: Actor) -> list[SessionView]:
+    """The normal sessions of `admin_board`."""
+    return (await admin_board(session, actor)).sessions
+
+
+async def doctor_queue(session: AsyncSession, actor: Actor) -> list[SessionView]:
+    """The normal sessions of `doctor_board`."""
+    return (await doctor_board(session, actor)).sessions
 
 
 # ── The patient's view ───────────────────────────────────────────────────

@@ -90,6 +90,35 @@ class SessionView:
     waiting: tuple[Line, ...]
     expected: tuple[Line, ...]
     seen: tuple[Line, ...]
+    # Someone of this session who is listed in the away box is in the room.
+    room_taken_elsewhere: bool = False
+
+
+@dataclass(frozen=True)
+class AwayLine:
+    """One patient in the away box, and what the desk may do for them right now."""
+
+    line: Line
+    can_check_in: bool = False
+    can_send_in: bool = False
+
+
+@dataclass(frozen=True)
+class AwayBox:
+    """One doctor at one hospital: today's patients caught by away time, in the
+    room first, then waiting in queue order, then not arrived by time."""
+
+    doctor_name: str
+    clinic_name: str
+    lines: tuple[AwayLine, ...]
+
+
+@dataclass(frozen=True)
+class QueueBoard:
+    """A queue page: the normal sessions, and the away boxes beside them."""
+
+    sessions: list[SessionView]
+    away: tuple[AwayBox, ...] = ()
 
 
 @dataclass(frozen=True)
