@@ -86,11 +86,11 @@ async def test_the_help_is_absent_when_nothing_is_affected(client, db, clinic):
         assert translate(AT_CLINIC_HELP, loc) not in main
 
 
-def test_the_help_says_the_patients_are_here_and_to_tell_them_in_person():
+def test_the_help_says_the_patients_are_here_and_to_speak_to_them():
     en = translate(AT_CLINIC_HELP, "en")
     ur = translate(AT_CLINIC_HELP, "ur")
     assert en != AT_CLINIC_HELP and ur != AT_CLINIC_HELP and en != ur
-    assert "already here" in en and "queue" in en.lower() and "in person" in en
+    assert "already here" in en and "queue" in en.lower() and "speak to them" in en.lower()
 
 
 async def test_secondary_text_is_not_the_centred_mono_note(client, db, clinic):

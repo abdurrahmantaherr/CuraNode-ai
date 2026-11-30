@@ -172,6 +172,8 @@ Affected bookings
 
 ### 5.5 Patient notice and the queue
 
+> Superseded for the live queue by `2026-11-27-s1-queue-away-box-design.md`.
+
 - `booking.service.my_appointments` and `appointment_for_patient` set a new `AppointmentRow` field
   `needs_new_time: bool` (default False) from `affected_ids`, only for `booked` upcoming rows.
 - `booking/_row.html`: a badge "Doctor away: please reschedule". `booking/appointment.html`: a banner,

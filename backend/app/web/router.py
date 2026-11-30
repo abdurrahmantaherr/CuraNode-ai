@@ -906,7 +906,7 @@ async def _guarded(
     is_patient = actor.role == UserRole.PATIENT.value
     patients = None
     appointments_today = None
-    queue_today = None
+    queue_board = None
     patient_home = None
     doctor_home = None
     if is_patient:
@@ -948,8 +948,8 @@ async def _guarded(
         )
         appointments_today = booking_display.build_day_rows(day or [], loc) if day_ok else None
         # P6: the doctor's queue today, view only.
-        queue_today, queue_ok = await dashboard.section(
-            session, "queue", lambda: queue_service.doctor_queue(session, actor)
+        queue_board, queue_ok = await dashboard.section(
+            session, "queue", lambda: queue_service.doctor_board(session, actor)
         )
         doctor_home = {
             "unavailable": [
@@ -958,7 +958,7 @@ async def _guarded(
             "summary": dashboard.doctor_next_step(
                 loc=loc,
                 day=day or [],
-                queue=queue_today or [],
+                queue=queue_board.sessions if queue_board else [],
                 patient_count=len(patients),
                 now=booking_service.now().astimezone(dbtypes.PKT),
             )
@@ -980,8 +980,9 @@ async def _guarded(
         extra["patients"] = patients
     if appointments_today is not None:
         extra["appointments_today"] = appointments_today
-    if queue_today is not None:
-        extra["queue_today"] = queue_today
+    if queue_board is not None:
+        extra["queue_today"] = queue_board.sessions
+        extra["queue_away"] = queue_board.away
     if patient_home is not None:
         extra["patient_home"] = patient_home
     if doctor_home is not None:

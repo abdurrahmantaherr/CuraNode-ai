@@ -196,6 +196,7 @@
 
           {% if queue_today is defined %}
             {% set queue_views = sessions %}
+            {% set away_boxes = queue_away %}
             {% include "queue/_doctor_queue.html" %}
           {% endif %}
         </div>

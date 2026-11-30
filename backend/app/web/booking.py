@@ -688,7 +688,8 @@ async def doctor_day_page(
     base = f"/{loc}/doctor/appointments"
     queue_extra = {}
     if day == service.current_day():  # the queue is today's: other days have none to show
-        queue_extra["queue_views"] = await queue_service.doctor_queue(session, actor)
+        board = await queue_service.doctor_board(session, actor)
+        queue_extra = {"queue_views": board.sessions, "away_boxes": board.away}
     return _render(
         request,
         "booking/doctor_day.html",

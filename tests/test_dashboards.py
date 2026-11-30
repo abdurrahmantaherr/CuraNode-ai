@@ -431,7 +431,7 @@ async def test_a_doctor_block_that_cannot_load_is_named_and_the_rest_shows(
 
     from app.queueing import service as queue_service
 
-    monkeypatch.setattr(queue_service, "doctor_queue", down)
+    monkeypatch.setattr(queue_service, "doctor_board", down)
     r = await client.get("/en/doctor")
     page = r.text
     assert r.status_code == 200

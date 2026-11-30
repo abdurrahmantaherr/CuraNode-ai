@@ -75,7 +75,7 @@ async def _render_queue(
     find: str = "",
     find_session: str = "",
 ) -> Response:
-    views = await service.admin_sessions(session, actor)
+    board = await service.admin_board(session, actor)
     hits: list[PatientHit] = []
     find_error: str | None = None
     needle = find.strip()
@@ -97,7 +97,8 @@ async def _render_queue(
         crumb=translate("admin.dashboard.title", loc),
         page_title=translate("queue.title", loc),
         nav_items=_admin_nav(loc, current="queue"),
-        views=views,
+        views=board.sessions,
+        away_boxes=board.away,
         hits=hits,
         find=needle,
         find_session=find_session,
