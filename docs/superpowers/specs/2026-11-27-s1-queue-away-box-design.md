@@ -1,6 +1,7 @@
 # S1 follow-up — "Doctor away" box on the live queue — short design
 
-Date: 2026-11-27. Status: draft for approval. Follows
+Date: 2026-11-27. Status: approved 2026-11-30 (one rule added while planning, marked in 3.2, for
+review with the plan). Follows
 `2026-11-13-s1-admin-away-days-design.md`; same branch (`feature/s1-admin-away`), before the PR.
 It replaces that design's "this is the only change to the queue" (5.5) and the "Known limitation
 (queue)" note in `CLAUDE.md`, and it narrows its acceptance criterion 8 (see 3.2).
@@ -65,6 +66,9 @@ box exists.
   **This narrows S1's rule** that check-in of an affected booking is always refused: without it, a
   patient arriving after the doctor is back could not join today's queue at all (a walk-in is
   refused because they hold a booking).
+- **Added while planning (2026-11-30):** a patient whose own earlier time has already passed
+  (running late) can also check in once the doctor is back; while the absence is running they are
+  refused with "The doctor is away that day." Without this, cutting the session would shut them out.
 - **Mark seen** and **Put back** work for someone in the room.
 - No "Move up" or "Make next" in the box. The normal queue's moves and positions ignore box patients.
 - The server refuses a forbidden action sent from an old page, with the existing message
