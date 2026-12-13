@@ -177,6 +177,38 @@ class Settings(BaseSettings):
     # be switched off on its own without touching the medicines layer.
     ai_sections_enabled: bool = True
 
+    # Doctor Assistant (`backend/app/assistant/`). It sends a patient's clinical facts to the AI
+    # chain above, so use it only with synthetic patient data (see CLAUDE.md).
+    assistant_enabled: bool = True
+    assistant_max_tool_rounds: int = 8
+    # A rejected answer is asked again at most this many times (with the specific problems) before
+    # it is kept claim by claim or written in code from the tool results.
+    assistant_regenerations: int = 2
+    # A plain lookup ("latest HbA1c", "current medicines") is answered in code from the record: no
+    # model call, no provider quota, the same answer check. Open questions still go to the model.
+    assistant_fast_path: bool = True
+    # The record a question read is reused for this many seconds by the same doctor for the same
+    # patient. The live grant check and the access-log rows still happen on EVERY request; only the
+    # section queries are skipped. 0 = always read fresh.
+    assistant_context_ttl_s: int = 30
+    # One model call may take at most this long; the whole conversation is bounded by
+    # ASSISTANT_TIMEOUT_S. Without a cap a slow provider spends the whole budget on one turn.
+    assistant_step_timeout_s: int = 12
+    # A provider that timed out is not asked again for this long (the shared ledger only waits 20 s).
+    assistant_timeout_cooldown_s: int = 90
+    # Comma-separated, like AI_PROVIDER_ORDER, for the assistant alone (it is interactive, so the
+    # fastest provider belongs first). Empty = use AI_PROVIDER_ORDER.
+    assistant_provider_order: str = ""
+    assistant_timeout_s: int = 30
+    assistant_rate_limit_per_minute: int = 20
+    # How long a written summary is reused while the facts it was written from are unchanged.
+    assistant_summary_ttl_s: int = 300
+    assistant_embeddings_enabled: bool = True
+    # Not checked against the live model list (no key in the build environment): if Gemini
+    # answers 404 the assistant simply searches by words instead.
+    gemini_embedding_model: str = "gemini-embedding-001"
+    assistant_rxnorm_enabled: bool = False
+
     def model_post_init(self, _context: object) -> None:
         # BL-16 — failing loudly at boot beats running insecurely or against
         # a misconfigured Supabase project.

@@ -47,6 +47,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
+from app.assistant.router import router as assistant_router
 from app.consent.router import router as consent_router
 from app.db.models import Profile
 from app.db.session import SessionFactory, engine
@@ -66,6 +67,7 @@ from app.paths import STATIC_DIR, TEMPLATES_DIR
 from app.profile.router import router as profile_router
 from app.settings import settings
 from app.timeline.router import router as timeline_router
+from app.web.assistant import router as web_assistant_router
 from app.web.booking import router as web_booking_router
 from app.web.documents import router as web_documents_router
 from app.web.queue import router as web_queue_router
@@ -198,6 +200,8 @@ app.include_router(web_timeline_router)
 app.include_router(web_documents_router)
 app.include_router(web_booking_router)
 app.include_router(web_queue_router)
+app.include_router(assistant_router)
+app.include_router(web_assistant_router)
 app.include_router(web_router)
 
 

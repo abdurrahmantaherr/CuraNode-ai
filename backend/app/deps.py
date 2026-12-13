@@ -229,6 +229,22 @@ async def enforce_consent_write_rate_limit(actor: PatientDep) -> None:
 ConsentWriteRateLimit = Depends(enforce_consent_write_rate_limit)
 
 
+# ── Doctor Assistant budget ──────────────────────────────────────────────
+async def check_assistant_rate(actor: Actor) -> None:
+    """Counts one assistant request (summary or chat) for this doctor."""
+    count = await cache.incr(ratelimit_key("assistant", str(actor.user_id)), 60)
+    if count > settings.assistant_rate_limit_per_minute:
+        raise RateLimited(retry_after_s=60)
+
+
+async def enforce_assistant_rate_limit(actor: VerifiedDoctorDep) -> None:
+    """Depends on VerifiedDoctorDep so 401/403 surface before 429."""
+    await check_assistant_rate(actor)
+
+
+AssistantRateLimit = Depends(enforce_assistant_rate_limit)
+
+
 # ── Grantee search budget (P9) ───────────────────────────────────────────
 async def check_consent_search_rate(actor: Actor) -> None:
     """Counts one grantee search. Shared by the API and the access page."""

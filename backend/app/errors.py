@@ -232,6 +232,17 @@ class ServiceUnavailable(AppError):
     retryable = True
 
 
+class AssistantUnavailable(AppError):
+    """The Doctor Assistant could not answer: switched off, or no AI provider responded in time.
+    Nothing is wrong with the record or the database, and trying again may work, so it is
+    `retryable` (and its own message: "can't reach the database" would send a doctor the wrong way)."""
+
+    code = "ASSISTANT_UNAVAILABLE"
+    http_status = status.HTTP_503_SERVICE_UNAVAILABLE
+    message_key = "errors.assistant_unavailable"
+    retryable = True
+
+
 class DeleteFailed(AppError):
     """A deletion that did not complete. Nothing is reported as deleted; the patient may retry."""
 

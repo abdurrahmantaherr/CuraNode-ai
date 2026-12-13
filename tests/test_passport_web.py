@@ -215,14 +215,19 @@ async def test_t11_lookup_with_grant_redirects_without_passport_no(
     r = await client.post(LOOKUP, data={"passport_no": f"  {patient.passport_no.lower()} "})
     assert r.status_code == 303
     location = r.headers["location"]
-    assert location == f"/en/doctor/patient/{patient.id}"
+    # A scan lands in the consultation workspace (the Doctor Assistant), not the static record.
+    assert location == f"/en/doctor/patient/{patient.id}/assistant"
     assert patient.passport_no not in location
     assert patient.passport_no.lower() not in location
 
     page = await client.get(location)
     assert page.status_code == 200
-    assert patient.passport_no in page.text
-    assert in_html("doctor_patient.changed.first_visit") in page.text
+    assert patient.passport_no not in page.text  # the workspace never shows the number
+    # the record itself is one click away and unchanged
+    assert f'href="/en/doctor/patient/{patient.id}"' in page.text
+    record = await client.get(f"/en/doctor/patient/{patient.id}")
+    assert record.status_code == 200 and patient.passport_no in record.text
+    assert in_html("doctor_patient.changed.first_visit") in record.text
 
 
 async def test_t11_revoke_takes_effect_on_next_request(client, db, patient_user, verified_doctor):

@@ -93,6 +93,31 @@ def no_ai_providers(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def assistant_state(monkeypatch):
+    """The Doctor Assistant keeps a short-lived copy of what it read and a pause after a failed
+    embedding call, both process-wide. Every test starts with neither, and with the copy off (a test
+    that wants it turns it on), so one test's read can never answer the next."""
+    from pathlib import Path
+
+    from app.assistant import data, interactions, retrieval
+    from app.settings import settings as app_settings
+
+    monkeypatch.setattr(app_settings, "assistant_context_ttl_s", 0)
+    # The scripted-model tests drive the model path; the fast path has its own tests.
+    monkeypatch.setattr(app_settings, "assistant_fast_path", False)
+    # The FDA-label snapshot is a shipped file that changes whenever it is rebuilt. Every test starts
+    # WITHOUT it (the curated table alone); a test that wants a snapshot points DATA_FILE at its own.
+    monkeypatch.setattr(interactions, "DATA_FILE", Path("no-such-snapshot.json"))
+    data.reset_cache()
+    retrieval.reset_state()
+    interactions.reset()
+    yield
+    data.reset_cache()
+    retrieval.reset_state()
+    interactions.reset()
+
+
+@pytest.fixture(autouse=True)
 def fresh_records_probe():
     """`documents/records.py` remembers whether the database has migration c8e5a41f9b27 (a
     process-wide answer). Every test starts without that memory."""

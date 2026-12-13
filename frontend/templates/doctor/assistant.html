@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
+{#- The consultation workspace for one patient: who they are, an automatic briefing of what they shared,
+    and a chat that can answer any question about it.
+
+    Context (web/assistant.py::assistant_page):
+      patient_id, patient_name   who the page is about (the doctor's live grant was just checked)
+      record_href                the patient's record page
+      config                     JSON for assistant.js: the words, the patient id and the API addresses
+
+    The server renders only the frame and the name. Everything clinical is fetched by assistant.js
+    from the JSON API (each call re-checks the grant and is logged) and drawn with textContent, so no
+    record text passes through this template. Sections start hidden and the script shows them.
+    Without JavaScript the page says so and links to the record. The one primary button is Send.
+    Names are autoescaped; never use |safe here. -#}
+
+{% block title %}{{ t('assistant.title') }} · {{ t('app.name') }}{% endblock %}
+
+{% block body %}
+<div class="shell">
+  {% include "partials/topbar.html" %}
+
+  <main class="content asst" id="main" data-asst data-patient="{{ patient_id }}">
+    <section class="asst-banner" data-asst-banner aria-labelledby="asst-name">
+      <div class="asst-banner__who">
+        <h2 id="asst-name" class="asst-banner__name">{{ patient_name }}</h2>
+        <p class="asst-banner__text" data-asst-banner-text></p>
+      </div>
+      <a class="btn btn--secondary" href="{{ record_href }}">{{ ic.i('file-text', 'icon--sm') }}{{ t('assistant.banner.open_record') }}</a>
+    </section>
+
+    <noscript>
+      <div class="banner banner--error" role="alert">
+        <span aria-hidden="true">!</span>
+        <div class="banner__body">{{ t('assistant.noscript') }}</div>
+      </div>
+    </noscript>
+
+    <section class="panel asst-progress" aria-labelledby="asst-progress-h" data-asst-progress hidden>
+      <h2 id="asst-progress-h" class="sr-only">{{ t('assistant.analyzing') }}</h2>
+      <div class="asst-progress__row">
+        <ol class="asst-steps" data-asst-steps>
+          <li class="asst-step is-wait" data-step="retrieve"><span class="asst-step__dot" aria-hidden="true"></span><span class="asst-step__label">{{ t('assistant.step.retrieve') }}</span></li>
+          <li class="asst-step is-wait" data-step="analyze"><span class="asst-step__dot" aria-hidden="true"></span><span class="asst-step__label">{{ t('assistant.step.analyze') }}</span></li>
+          <li class="asst-step is-wait" data-step="ready"><span class="asst-step__dot" aria-hidden="true"></span><span class="asst-step__label">{{ t('assistant.step.ready') }}</span></li>
+        </ol>
+        <button class="btn btn--secondary" type="button" data-asst-reanalyze disabled>
+          {{ ic.i('refresh', 'icon--sm') }}{{ t('assistant.reanalyze') }}
+        </button>
+      </div>
+      <p class="asst-meta" data-asst-meta></p>
+    </section>
+
+    <section class="panel asst-summary" aria-labelledby="asst-summary-h" data-asst-summary hidden>
+      <p class="asst-summary__tag"><span class="badge badge--ai" id="asst-summary-h">{{ t('assistant.summary.label') }}</span></p>
+      <p class="asst-summary__text" data-asst-summary-text></p>
+    </section>
+
+    <section class="panel asst-snapshot" aria-labelledby="asst-snap-h" data-asst-snapshot-section hidden>
+      <h2 id="asst-snap-h" class="panel__label">{{ t('assistant.snapshot.title') }}</h2>
+      <div class="asst-snapshot__grid" data-asst-snapshot></div>
+    </section>
+
+    <section class="panel asst-highlights" aria-labelledby="asst-hl-h" data-asst-highlights-section hidden>
+      <h2 id="asst-hl-h" class="panel__label">{{ t('assistant.highlights.title') }}</h2>
+      <ul class="hl-list" data-asst-highlights></ul>
+      <p class="field-help asst-note">{{ t('assistant.checks_note') }}</p>
+    </section>
+
+    <section class="panel asst-since" aria-labelledby="asst-since-h" data-asst-since-section hidden>
+      <h2 id="asst-since-h" class="panel__label">{{ t('assistant.since.title') }}</h2>
+      <ul class="asst-list" data-asst-since></ul>
+    </section>
+
+    <section class="panel asst-gaps" aria-labelledby="asst-gaps-h" data-asst-gaps-section hidden>
+      <h2 id="asst-gaps-h" class="panel__label">{{ t('assistant.gaps.title') }}</h2>
+      <ul class="asst-list" data-asst-gaps></ul>
+      <p class="field-help asst-note">{{ t('assistant.gaps.note') }}</p>
+    </section>
+
+    <section class="panel asst-questions" aria-labelledby="asst-q-h" data-asst-questions-section hidden>
+      <h2 id="asst-q-h" class="panel__label">{{ t('assistant.questions.title') }}</h2>
+      <ul class="asst-list asst-list--plain" data-asst-questions></ul>
+      <p class="field-help asst-note">{{ t('assistant.questions.note') }}</p>
+    </section>
+
+    <section class="panel asst-chat" aria-labelledby="asst-chat-h" data-asst-chat hidden>
+      <h2 id="asst-chat-h" class="panel__label">{{ t('assistant.chat.title') }}</h2>
+      <div class="chat" role="log" aria-live="polite" aria-relevant="additions" tabindex="0"
+           aria-label="{{ t('assistant.chat.title') }}" data-asst-log></div>
+      <form class="chat__composer" data-asst-form novalidate>
+        <label class="sr-only" for="asst-question">{{ t('assistant.chat.label') }}</label>
+        <textarea class="input chat__input" id="asst-question" name="message" rows="1" maxlength="1000"
+                  placeholder="{{ t('assistant.chat.placeholder') }}" data-asst-input></textarea>
+        <button class="btn btn--primary chat__send" type="submit" data-asst-send>
+          {{ t('assistant.chat.send') }}{{ ic.i('arrow-right', 'icon--sm icon--dir') }}
+        </button>
+      </form>
+    </section>
+  </main>
+</div>
+<script type="application/json" id="assistant-config">{{ config|tojson }}</script>
+<script src="/static/js/assistant.js?v=20261130" defer></script>
+{% endblock %}

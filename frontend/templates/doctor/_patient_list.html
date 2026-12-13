@@ -1,6 +1,6 @@
 {% import "partials/icons.html" as ic %}
 {#- D4 v1 - the doctor's consented patients.
-    Context: patients  list[PatientRow] (name, age, gender, passport_no, href)
+    Context: patients  list[PatientRow] (name, age, gender, passport_no, href, assistant_href)
     Names are autoescaped; never use |safe here. No clinical data belongs on
     this list. The passport number is forced left-to-right on the Urdu page. -#}
 <section class="panel" aria-labelledby="mypatients-h">
@@ -17,7 +17,12 @@
               <span class="mono" dir="ltr">{{ row.passport_no }}</span>
             </div>
           </div>
-          <a class="btn btn--ghost btn--icon" href="{{ row.href }}" aria-label="{{ t('doctor_dashboard.open') }}: {{ row.name }}">{{ ic.i('chevron-right', 'icon--dir') }}</a>
+          <div class="plist__actions">
+            {%- if row.assistant_href %}
+            <a class="btn btn--ghost btn--icon" href="{{ row.assistant_href }}" title="{{ t('nav.assistant') }}" aria-label="{{ t('assistant.index.open') }}: {{ row.name }}">{{ ic.i('sparkles') }}</a>
+            {%- endif %}
+            <a class="btn btn--ghost btn--icon" href="{{ row.href }}" aria-label="{{ t('doctor_dashboard.open') }}: {{ row.name }}">{{ ic.i('chevron-right', 'icon--dir') }}</a>
+          </div>
         </li>
       {% endfor %}
     </ul>
