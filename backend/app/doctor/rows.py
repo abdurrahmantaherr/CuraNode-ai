@@ -25,6 +25,8 @@ class PatientRow:
     gender: str
     passport_no: str
     href: str
+    # The Doctor Assistant's workspace for this patient (also the id, never the passport number).
+    assistant_href: str = ""
 
 
 def age_in_years(born: date | None, today: date) -> int | None:
@@ -61,6 +63,7 @@ def build_rows(patients: Sequence[Patient], *, locale: str, today: date) -> list
                 passport_no=p.passport_no,
                 # The id, not the passport number: paths reach the access log (P4 AC-12).
                 href=f"/{locale}/doctor/patient/{p.id}",
+                assistant_href=f"/{locale}/doctor/patient/{p.id}/assistant",
             )
         )
     return rows

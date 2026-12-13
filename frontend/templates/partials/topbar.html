@@ -34,6 +34,7 @@
   {%- elif href.endswith('/patient/doctors') -%}stethoscope
   {%- elif href.endswith('/patient/appointments') or href.endswith('/doctor/appointments') -%}calendar
   {%- elif href.endswith('/doctor/passport-lookup') -%}user-search
+  {%- elif href.endswith('/doctor/assistant') -%}sparkles
   {%- elif href.endswith('/doctor/schedule') -%}clock
   {%- elif href.endswith('/admin/queue') -%}list
   {%- else -%}shield-check{%- endif -%}

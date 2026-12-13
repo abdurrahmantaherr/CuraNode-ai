@@ -2094,6 +2094,13 @@ def _doctor_nav(loc: str, *, current: str, verified: bool = True) -> list[dict[s
                 "current": current == "appointments",
             }
         )
+        items.append(
+            {
+                "href": f"/{loc}/doctor/assistant",
+                "label": translate("nav.assistant", loc),
+                "current": current == "assistant",
+            }
+        )
     items.append(
         {
             "href": f"/{loc}/doctor/schedule",
@@ -2178,7 +2185,9 @@ async def doctor_lookup_submit(
         )
     # The patient's id, not the passport number, goes in the URL: paths reach
     # the access log, and a passport number must never be logged (AC-12).
-    return RedirectResponse(f"/{loc}/doctor/patient/{patient.id}", status_code=303)
+    # A scan (or a typed number) opens the consultation workspace: the Doctor Assistant, which
+    # shows the shared history and an automatic briefing. The record page is one click away.
+    return RedirectResponse(f"/{loc}/doctor/patient/{patient.id}/assistant", status_code=303)
 
 
 @router.get("/{locale}/doctor/patient/{patient_id}", response_class=HTMLResponse)

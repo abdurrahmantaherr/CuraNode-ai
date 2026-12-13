@@ -516,8 +516,15 @@ async def test_scanning_the_passport_leads_a_doctor_to_the_timeline_through_cons
         data={"passport_no": patient.passport_no},
         follow_redirects=False,
     )
-    assert r.status_code == 303 and r.headers["location"] == f"/en/doctor/patient/{patient.id}"
-    page = await client.get(r.headers["location"])
+    # The lookup opens the consultation workspace; the record (and from it the timeline) is a click away.
+    assert (
+        r.status_code == 303
+        and r.headers["location"] == f"/en/doctor/patient/{patient.id}/assistant"
+    )
+    workspace = await client.get(r.headers["location"])
+    record_href = f"/en/doctor/patient/{patient.id}"
+    assert f'href="{record_href}"' in workspace.text
+    page = await client.get(record_href)
     link = re.search(r'href="([^"]*/timeline)"', page.text).group(1)
     assert link == doctor_page(patient.id)
     timeline = await client.get(link)

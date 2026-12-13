@@ -312,6 +312,7 @@ async def call_llm[M: BaseModel](
     contents: str,
     system_instruction: str,
     response_model: type[M] = _GeminiPrescriptionResponse,  # type: ignore[assignment]
+    providers: list[str] | None = None,
 ) -> M | None:
     """The provider chain: the first configured provider (in
     `AI_PROVIDER_ORDER`, skipping any cooling down after a recent rate
@@ -319,11 +320,12 @@ async def call_llm[M: BaseModel](
     provider is asked for the SAME schema and shares the same system
     instruction, and whatever comes back is checked by the caller's own
     deterministic validation — a fallback model is held to exactly the
-    standard Gemini is. `None` only when every provider is unconfigured,
+    standard Gemini is. `providers` (already limited to configured ones) overrides the order for
+    one caller, as the Doctor Assistant's own order does. `None` only when every provider is unconfigured,
     cooling down, or failed, in which case callers use the deterministic
     result they already have. Never raises."""
     attempts: list[tuple[str, object]] = []
-    for name in ai_providers.configured_providers():
+    for name in providers if providers is not None else ai_providers.configured_providers():
         if name == "gemini":
             attempts.append(
                 (name, lambda: _call_gemini(contents, system_instruction, response_model))

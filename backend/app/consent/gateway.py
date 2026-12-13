@@ -283,6 +283,55 @@ async def _log_read(session: AsyncSession, actor: Actor, access: Access, section
     await session.flush()
 
 
+async def log_reads(
+    session: AsyncSession, actor: Actor, access: Access, sections: list[str], *, purpose: str
+) -> None:
+    """The `access_log` rows for a non-owner reading several sections at once (BL-18): one row per
+    section, all written in ONE flush (one statement instead of one per section), before any of
+    that data is read or served. For a caller that already holds data it read moments ago (the
+    Doctor Assistant's short-lived copy): the live grant was just re-checked by `allowed_sections`
+    and every section is logged again, so the reader's trail is the same as for a fresh read."""
+    _require_purpose(purpose)
+    for section in sections:
+        if section not in access.sections:
+            raise ConsentDenied()
+    if access.is_owner or not sections:
+        return
+    for section in sections:
+        session.add(
+            AccessLog(
+                user_id=actor.user_id,
+                patient_id=access.patient.id,
+                consent_id=access.consent_for[section],
+                resource_type=RESOURCE_PREFIX + section,
+                resource_id=access.patient.id,
+                action=ACTION_READ,
+                is_break_glass=False,
+                ip_address=actor.ip_address,
+            )
+        )
+    await session.flush()
+
+
+async def read_sections_logged(
+    session: AsyncSession,
+    actor: Actor,
+    access: Access,
+    sections: list[str],
+    *,
+    purpose: str,
+    rich: bool = False,
+) -> dict[str, Any]:
+    """`read_section` for several sections: every access-log row is written first, in one flush,
+    then each section is read. Does not commit."""
+    await log_reads(session, actor, access, sections, purpose=purpose)
+    out: dict[str, Any] = {}
+    for section in sections:
+        reader = _RICH_READERS.get(section) if rich else None
+        out[section] = await (reader or _READERS[section])(session, access.patient)
+    return out
+
+
 async def read_section(
     session: AsyncSession,
     actor: Actor,

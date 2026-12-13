@@ -108,6 +108,12 @@ DOCUMENT_CANCEL = "document.cancel"
 # status it had — never the file name, text or values.
 DOCUMENT_DELETE = "document.delete"
 
+# Emitted by the Doctor Assistant. `detail` holds counts, tool names and flags only: never a
+# question, an answer, a summary or any value read from the record. A question is identified by
+# the first 16 hex characters of its SHA-256, so a reported one can be matched, not read.
+ASSISTANT_SUMMARY = "assistant.summary"
+ASSISTANT_CHAT = "assistant.chat"
+
 
 async def write(
     session: AsyncSession,
