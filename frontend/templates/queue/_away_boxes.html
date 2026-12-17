@@ -1,0 +1,49 @@
+{#- The away boxes (S1): today's patients caught by a doctor's away time, one box
+    per doctor and hospital, drawn above the normal queue. Expects `away_boxes`
+    (AwayBox items; may be unset) and `box_actions` (true on the admin's desk, false
+    on the doctor's view-only page). The service decides what each line may do; the
+    server checks it again. Names and times only, autoescaped; never use |safe. -#}
+{% macro box_act(path, label, style='secondary') %}
+  <form class="inline-form" method="post" action="/{{ locale }}/admin/queue/{{ path }}">
+    <button class="btn btn--{{ style }} btn--sm" type="submit" data-label="{{ label }}">{{ label }}</button>
+  </form>
+{% endmacro %}
+
+{% for box in away_boxes|default([]) %}
+  <section class="panel stack qaway" aria-labelledby="away-{{ loop.index }}">
+    <h2 id="away-{{ loop.index }}" class="panel__label">{{ t('queue.away.title', doctor=box.doctor_name, clinic=box.clinic_name) }}</h2>
+    <ul class="entry-list">
+      {% for item in box.lines %}
+        {% set line = item.line %}
+        <li class="entry-row">
+          <div class="entry-row__main">
+            <div class="entry-row__title">{{ line.patient_name }}
+              {% if line.walk_in %}<span class="badge badge--neutral">{{ t('queue.badge.walk_in') }}</span>{% endif %}
+            </div>
+            <p class="field-help">
+              {% if line.state == 'in_room' %}{{ t('queue.in_room') }}{% elif line.state == 'waiting' %}{{ t('queue.waiting') }}{% else %}{{ t('queue.away.not_arrived') }}{% endif %}
+              ·
+              {% if line.walk_in %}{{ t('queue.arrived_at', time=line.booked_at.strftime('%H:%M')) }}{% else %}{{ t('queue.booked_at', time=line.booked_at.strftime('%H:%M')) }}{% endif %}
+            </p>
+          </div>
+          {% if box_actions %}
+            {% if line.state == 'in_room' %}
+              <div class="entry-row__actions">
+                {{ box_act(line.entry_id ~ '/seen', t('queue.action.seen'), 'primary') }}
+                {{ box_act(line.entry_id ~ '/put-back', t('queue.action.put_back')) }}
+              </div>
+            {% elif item.can_send_in %}
+              <div class="entry-row__actions">
+                {{ box_act(line.entry_id ~ '/send-in', t('queue.action.send_in'), 'primary') }}
+              </div>
+            {% elif item.can_check_in %}
+              <div class="entry-row__actions">
+                {{ box_act('check-in/' ~ line.appointment_id, t('queue.action.check_in'), 'primary') }}
+              </div>
+            {% endif %}
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endfor %}

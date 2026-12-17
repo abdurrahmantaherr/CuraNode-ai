@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{#- S1: the clinic admin's Schedules list. One row per doctor and hospital, with
+    a link to that doctor's page, where away days are recorded. Names are
+    autoescaped; never use |safe here.
+
+    Context (built in web/admin_schedule.py::schedules_page):
+      doctors   list[DoctorAtClinic] at the admin's hospitals, by name -#}
+{% import "partials/icons.html" as ic %}
+{% block title %}{{ t('adminsched.title') }} · {{ t('app.name') }}{% endblock %}
+
+{% block body %}
+<div class="shell">
+  {% include "partials/topbar.html" %}
+
+  <main class="content" id="main">
+    <section class="panel stack" aria-labelledby="doctors-h">
+      <h2 id="doctors-h" class="panel__label">{{ t('adminsched.list.title') }}</h2>
+      {% if not doctors %}
+        <div class="empty">
+          <span class="orb">{{ ic.i('calendar') }}</span>
+          <p class="empty__text">{{ t('adminsched.list.empty') }}</p>
+        </div>
+      {% else %}
+        <p class="field-help">{{ t('adminsched.list.intro') }}</p>
+        <ul class="entry-list">
+          {% for d in doctors %}
+            <li class="entry-row">
+              <div class="entry-row__main">
+                <div class="entry-row__title">{{ d.doctor_name }}
+                  {% if d.status == 'pending' %}<span class="badge badge--warn">{{ t('adminsched.badge.pending') }}</span>{% endif %}
+                </div>
+                {% if d.specialty %}<div class="field-help">{{ d.specialty }}</div>{% endif %}
+                <div class="field-help">{{ d.clinic_name }}</div>
+              </div>
+              <div class="entry-row__actions">
+                <a class="btn btn--secondary btn--sm"
+                   href="/{{ locale }}/admin/schedules/{{ d.clinic_id }}/{{ d.doctor_id }}">{{ t('adminsched.list.open') }}</a>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  </main>
+</div>
+{% endblock %}

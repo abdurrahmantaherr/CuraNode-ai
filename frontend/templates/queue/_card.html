@@ -12,6 +12,10 @@
     <p class="lead">{{ t('queue.card.next') }}</p>
   {% elif queue_status.state == 'in_room' %}
     <p class="lead">{{ t('queue.card.in_room') }}</p>
+  {% elif queue_status.state == 'away' %}
+    <p class="lead">{{ t('queue.card.away') }}</p>
+  {% elif queue_status.state == 'see_desk' %}
+    <p class="lead">{{ t('queue.card.see_desk') }}</p>
   {% else %}
     <p class="lead">{{ t('queue.card.served') }}</p>
   {% endif %}

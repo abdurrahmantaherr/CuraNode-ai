@@ -19,6 +19,7 @@ REFUSAL_REASONS = (
     "not_booked",
     "session_over",
     "doctor_unavailable",
+    "doctor_away",
     "room_occupied",
     "session_full",
     "has_booking_today",
@@ -61,7 +62,9 @@ class SessionKey:
 class Line:
     """One patient in one session. `state` is `expected` (booked, not arrived),
     `waiting`, `in_room` or `served`. `booked_at` is Pakistan wall-clock: the
-    booked time, or a walk-in's arrival."""
+    booked time, or a walk-in's arrival. `place` is set only for a waiting patient
+    on a day with away time: their place in the day's one line, which a window's
+    own list cannot count (None: count within the list)."""
 
     appointment_id: uuid.UUID
     entry_id: uuid.UUID | None
@@ -70,6 +73,7 @@ class Line:
     token: int | None
     booked_at: datetime
     walk_in: bool
+    place: int | None = None
 
 
 @dataclass(frozen=True)
@@ -89,6 +93,36 @@ class SessionView:
     waiting: tuple[Line, ...]
     expected: tuple[Line, ...]
     seen: tuple[Line, ...]
+    # Someone of this session listed elsewhere (the away box, or another of the day's
+    # windows) is in the room.
+    room_taken_elsewhere: bool = False
+
+
+@dataclass(frozen=True)
+class AwayLine:
+    """One patient in the away box, and what the desk may do for them right now."""
+
+    line: Line
+    can_check_in: bool = False
+    can_send_in: bool = False
+
+
+@dataclass(frozen=True)
+class AwayBox:
+    """One doctor at one hospital: today's patients caught by away time, in the
+    room first, then waiting in queue order, then not arrived by time."""
+
+    doctor_name: str
+    clinic_name: str
+    lines: tuple[AwayLine, ...]
+
+
+@dataclass(frozen=True)
+class QueueBoard:
+    """A queue page: the normal sessions, and the away boxes beside them."""
+
+    sessions: list[SessionView]
+    away: tuple[AwayBox, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -103,8 +137,9 @@ class PatientHit:
 @dataclass(frozen=True)
 class QueueStatus:
     """What a patient sees about their own place. `state` is `expected`,
-    `waiting`, `next`, `in_room` or `served`; `live` says the page should keep
-    refreshing itself."""
+    `waiting`, `next`, `in_room` or `served`, or, while away time catches them,
+    `away` (the doctor is not there) or `see_desk` (the doctor is there again);
+    `live` says the page should keep refreshing itself."""
 
     state: str
     position: int | None

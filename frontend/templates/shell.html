@@ -123,7 +123,7 @@
       {% set qstate = {} %}
       {% for v in sessions %}
         {% if v.in_room and qnames.all.count(v.in_room.patient_name) == 1 %}{% set _ = qstate.update({v.in_room.patient_name: ['room', 0]}) %}{% endif %}
-        {% for l in v.waiting %}{% if qnames.all.count(l.patient_name) == 1 %}{% set _ = qstate.update({l.patient_name: ['waiting', loop.index]}) %}{% endif %}{% endfor %}
+        {% for l in v.waiting %}{% if qnames.all.count(l.patient_name) == 1 %}{% set _ = qstate.update({l.patient_name: ['waiting', l.place or loop.index]}) %}{% endif %}{% endfor %}
         {% for l in v.seen %}{% if qnames.all.count(l.patient_name) == 1 %}{% set _ = qstate.update({l.patient_name: ['seen', 0]}) %}{% endif %}{% endfor %}
       {% endfor %}
 
@@ -196,6 +196,7 @@
 
           {% if queue_today is defined %}
             {% set queue_views = sessions %}
+            {% set away_boxes = queue_away %}
             {% include "queue/_doctor_queue.html" %}
           {% endif %}
         </div>

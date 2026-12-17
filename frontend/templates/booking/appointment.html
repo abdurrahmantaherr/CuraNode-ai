@@ -4,7 +4,7 @@
     is assigned at check-in, later. Names are autoescaped.
 
     Context (built in web/booking.py::appointment_page):
-      row     AppointmentRow; saved - success banner text or None
+      row     AppointmentRow (`needs_new_time`: its doctor is away that day); saved - success banner text or None
       weekday(day), hhmm(), status_label(), status_badge() -#}
 
 {% block title %}{{ t('booking.appointment.title') }} · {{ t('app.name') }}{% endblock %}
@@ -16,6 +16,15 @@
   <main class="content" id="main"{% if queue_status and queue_status.live %} data-autorefresh="15000"{% endif %}>
     {% if saved %}
       <div class="banner banner--ok" role="status"><span>{{ saved }}</span></div>
+    {% endif %}
+
+    {% if row.needs_new_time %}
+      {#- S1: the doctor is away that day. The patient is told so and nothing more: never why. -#}
+      <div class="banner banner--warn" role="status">
+        <span aria-hidden="true">!</span>
+        <span>{{ t('booking.away.banner', doctor=row.doctor_name, day=weekday(row.starts_at) ~ ' ' ~ row.starts_at.date().isoformat()) }}
+          <a href="/{{ locale }}/patient/appointments/{{ row.id }}/reschedule">{{ t('booking.action.reschedule') }}</a></span>
+      </div>
     {% endif %}
 
     {% if queue_status %}
