@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
+{#- Doctor Assistant: choose a patient (web/assistant.py::assistant_index).
+    Context: patients  [{name, age, gender, href}], only those with a live grant reaching this
+    doctor (consent.service.list_patients_for_doctor). Names are autoescaped. No passport number
+    and no clinical data on this list. -#}
+
+{% block title %}{{ t('assistant.title') }} · {{ t('app.name') }}{% endblock %}
+
+{% block body %}
+<div class="shell">
+  {% include "partials/topbar.html" %}
+
+  <main class="content" id="main">
+    <p class="lead">{{ t('assistant.index.intro') }}</p>
+
+    <section class="panel" aria-labelledby="asst-list-h">
+      <h2 id="asst-list-h" class="panel__label">{{ t('doctor_dashboard.patients.title') }}</h2>
+      {% if patients %}
+        <ul class="plist">
+          {% for p in patients %}
+            <li class="plist__item">
+              <span class="avatar avatar--soft" aria-hidden="true">{{ p.name[:1] }}</span>
+              <div class="plist__main">
+                <a class="plist__name" href="{{ p.href }}">{{ p.name }}</a>
+                <div class="plist__meta"><span>{{ p.age }}</span><span>{{ p.gender }}</span></div>
+              </div>
+              <a class="btn btn--secondary btn--sm" href="{{ p.href }}">{{ ic.i('sparkles', 'icon--sm') }}{{ t('assistant.index.open') }}</a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="empty empty--compact">
+          <span class="orb">{{ ic.i('users') }}</span>
+          <p class="empty__text">{{ t('assistant.index.empty') }}</p>
+        </div>
+      {% endif %}
+    </section>
+  </main>
+</div>
+{% endblock %}

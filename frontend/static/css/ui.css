@@ -188,6 +188,7 @@ html[data-sidebar="rail"] .shell { grid-template-columns: var(--rail-w) minmax(0
 .sidebar .topnav__link[href$="/patient/doctors"] { --ic: var(--ic-stethoscope); }
 .sidebar .topnav__link[href$="/patient/appointments"], .sidebar .topnav__link[href$="/doctor/appointments"] { --ic: var(--ic-calendar); }
 .sidebar .topnav__link[href$="/doctor/passport-lookup"] { --ic: var(--ic-user-search); }
+.sidebar .topnav__link[href$="/doctor/assistant"] { --ic: var(--ic-sparkles); }
 .sidebar .topnav__link[href$="/doctor/schedule"] { --ic: var(--ic-clock); }
 .sidebar .topnav__link[href$="/admin/queue"] { --ic: var(--ic-list); }
 .sidebar .topnav__link[href$="/admin/schedules"] { --ic: var(--ic-calendar); }

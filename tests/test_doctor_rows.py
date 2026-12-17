@@ -58,6 +58,7 @@ def test_build_rows_fills_every_field():
             gender="Female",
             passport_no="CN-AAAA-1111",
             href="/en/doctor/patient/00000000-0000-0000-0000-000000000001",
+            assistant_href="/en/doctor/patient/00000000-0000-0000-0000-000000000001/assistant",
         )
     ]
 
@@ -65,6 +66,9 @@ def test_build_rows_fills_every_field():
 def test_build_rows_uses_the_locale_in_the_link():
     rows = build_rows([patient()], locale="ur", today=TODAY)
     assert rows[0].href.startswith("/ur/doctor/patient/")
+    assert (
+        rows[0].assistant_href == rows[0].href + "/assistant"
+    )  # the id, never the passport number
 
 
 def test_build_rows_shows_dash_for_missing_values():

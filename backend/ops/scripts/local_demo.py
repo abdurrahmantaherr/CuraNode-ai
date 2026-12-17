@@ -16,6 +16,11 @@ the app is imported, so `.env` can stay pointed at the shared project.
 Run from the repo root:
     uv run python backend/ops/scripts/local_demo.py
 
+The demo patient also has a synthetic history for the Doctor Assistant to read (conditions, medicines,
+two lab reports, a visit and a prescription). Nothing is shared until the PATIENT shares it: sign in as
+patient@example.com, open /en/patient/access, share with Dr Ayesha Khan, then sign in as the doctor and
+look the patient up by passport number (shown on the patient's passport page).
+
 Limitations: self-registration and Google sign-in don't work here (the shared
 schema's `on_auth_user_created` trigger and Google don't exist locally) — use
 the demo accounts. Everything resets when the server stops.
@@ -27,7 +32,7 @@ import asyncio
 import os
 import sys
 import tempfile
-from datetime import date, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -50,6 +55,9 @@ os.environ.update(
         "PUBLIC_BASE_URL": f"http://127.0.0.1:{PORT}",
     }
 )
+# The assistant is interactive: put the faster provider first (any value set in the environment wins).
+os.environ.setdefault("ASSISTANT_PROVIDER_ORDER", "groq,gemini")
+os.environ.setdefault("GEMINI_MODEL", "gemini-3-flash-preview")
 for p in (ROOT / "backend", ROOT):
     sys.path.insert(0, str(p))
 
@@ -165,6 +173,55 @@ async def _seed_schedule(s, bilal_shifa, bilal_city, sara_shifa) -> None:
     )
 
 
+async def _seed_history(s, patient, doctor, clinic) -> None:
+    """Synthetic clinical history for the Doctor Assistant: two lab reports (HbA1c rising, LDL high,
+    calcium low), a visit with a complaint and notes, and a prescription. Dates are relative to today."""
+    from tests.timeline_support import add_document, add_prescription, add_visit
+
+    def lab(test, result, unit, rng):
+        return {"test_name": test, "result": result, "unit": unit, "reference_range": rng}
+
+    today = today_pk()
+    await add_document(
+        s,
+        patient,
+        doc_type="lab",
+        uploaded_by=patient.user_id,
+        document_date=today - timedelta(days=200),
+        rows=(lab("HbA1c", "6.6", "%", "4.0-5.6"), lab("LDL Cholesterol", "130", "mg/dL", "0-100")),
+    )
+    await add_document(
+        s,
+        patient,
+        doc_type="lab",
+        uploaded_by=patient.user_id,
+        document_date=today - timedelta(days=40),
+        rows=(
+            lab("HbA1c", "7.2", "%", "4.0-5.6"),
+            lab("LDL Cholesterol", "150", "mg/dL", "0-100"),
+            lab("Calcium", "7.8", "mg/dL", "8.5-10.5"),
+        ),
+    )
+    visit = await add_visit(
+        s,
+        patient,
+        doctor,
+        clinic,
+        when=datetime.combine(today - timedelta(days=120), time(9, 30), tzinfo=UTC),
+        complaint="Dizziness on standing for two weeks",
+        notes="Blood pressure 130/85. Advised more fluids and a review in three months.",
+        diagnoses=(("Hypertension", "I10"),),
+    )
+    await add_prescription(
+        s,
+        patient,
+        doctor,
+        visit,
+        issued=today - timedelta(days=20),
+        items=(("Amlodipine", "5 mg", "5 mg", "once daily", 30),),
+    )
+
+
 async def _seed() -> list[tuple[str, str]]:
     async with session_mod.engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -247,14 +304,39 @@ async def _seed() -> list[tuple[str, str]]:
                 ),
                 Allergy(patient_id=patient.id, substance="Peanuts", severity="moderate"),
                 ChronicCondition(patient_id=patient.id, name="Asthma", onset_date=date(2012, 3, 1)),
+                ChronicCondition(
+                    patient_id=patient.id, name="Type 2 diabetes", onset_date=date(2019, 6, 1)
+                ),
+                ChronicCondition(patient_id=patient.id, name="Hypertension"),
+                PatientMedication(
+                    patient_id=patient.id,
+                    name="Metformin",
+                    strength="500 mg",
+                    frequency="Twice daily",
+                ),
                 PatientMedication(
                     patient_id=patient.id,
                     name="Salbutamol",
                     strength="100 mcg",
                     frequency="As needed",
                 ),
+                # A pair the FDA label snapshot mentions (lisinopril's label names the NSAID class)
+                # that the curated table does not hold, so the demo shows a label mention.
+                PatientMedication(
+                    patient_id=patient.id,
+                    name="Lisinopril",
+                    strength="10 mg",
+                    frequency="Once daily",
+                ),
+                PatientMedication(
+                    patient_id=patient.id,
+                    name="Naproxen",
+                    strength="500 mg",
+                    frequency="As needed",
+                ),
             ]
         )
+        await _seed_history(s, patient, ayesha, shifa)
         accounts.append((f"Patient with a record (passport {patient.passport_no})", pat_prof.email))
 
         other = _profile("patient2@example.com", UserRole.PATIENT, "Omar Demo")

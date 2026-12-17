@@ -211,6 +211,34 @@ async def test_verified_doctor_sees_consented_patients_with_the_four_fields(clie
     assert f"/{p.passport_no}" not in r.text
 
 
+async def test_the_dashboard_puts_the_doctor_assistant_one_click_away(client, db, doctor):
+    p = await make_patient(db, "p1@x.com", "Ayesha Raza")
+    await grant(db, p, doctor)
+    await login(client, "dr@x.com")
+    r = await client.get(DASH_URL)
+    # a tile of its own (the sidebar link is a third way in) ...
+    assert 'class="qtile" href="/en/doctor/assistant"' in r.text
+    assert in_html("nav.assistant") in r.text
+    # ... and one button per shared patient, opening that patient's workspace by id
+    assert f'href="/en/doctor/patient/{p.id}/assistant"' in r.text
+    assert in_html("assistant.index.open") in r.text
+    assert f"/{p.passport_no}" not in r.text  # still no passport number in any URL
+
+
+async def test_the_assistant_tile_follows_the_language(client, db, doctor):
+    await login(client, "dr@x.com")
+    r = await client.get("/ur/doctor")
+    assert 'class="qtile" href="/ur/doctor/assistant"' in r.text
+
+
+async def test_an_unverified_doctor_gets_no_assistant_entry_on_the_dashboard(client, db, clinic):
+    await make_user(db, email="new@x.com", role=UserRole.DOCTOR, clinic_id=clinic.id)
+    await login(client, "new@x.com")
+    r = await client.get(DASH_URL)
+    assert r.status_code == 200
+    assert "/doctor/assistant" not in r.text  # FR3: no patient-data affordance at all
+
+
 async def test_ungranted_revoked_and_expired_patients_are_absent(client, db, doctor, other_doctor):
     ok = await make_patient(db, "ok@x.com", "Visible Vera")
     gone = await make_patient(db, "gone@x.com", "Revoked Rana")
